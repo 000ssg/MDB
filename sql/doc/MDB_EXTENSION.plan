@@ -1,0 +1,402 @@
+# MDB Extension Plan — SQL Support Foundations
+
+## Goal
+
+Add a new top-level module `sql/` inside the MDB project that bridges MDB's column-store
+internals to the contracts required by a SQL execution engine (specifically PEX-SQL).
+All changes are additive — nothing in existing `mdb-*` modules is modified except where
+clearly noted as non-breaking additions.
+
+The `sql/` module has sub-modules named after the MDB module they extend (without the `mdb-`
+prefix), mirroring the existing layout:
+
+```
+MDB/
+├── mdb-api/           (existing, minor additions only)
+├── mdb-core/          (existing, minor additions only)
+├── mdb-server-java/   (existing, untouched)
+├── ...
+└── sql/               (NEW parent module)
+    ├── api/           (extensions to mdb-api contracts)
+    ├── core/          (extensions to mdb-core implementations)
+    └── server/        (server-side schema and DDL handling)
+```
+
+---
+
+## Design Decisions (from review)
+
+| Topic | Decision |
+|---|---|
+| Row ID | SQL layer uses a single `long rowId`; MDB decomposes it into `(fragmentId, rowIndex)` internally using the existing REFERENCE bit-split encoding |
+| ColumnValueCodec | Already exists as `ColumnValueCodec` + `ColumnValueEncoder` in mdb-core/mdb-api; the sql/core sub-module extends the encoder for DECIMAL |
+| Date / Timestamp | Stored as LONG in MDB (epoch ms / epoch day); SQL-side adapter converts between `java.time` types and `long` — no MDB type change |
+| BLOB | Maps to existing BYTE_ARRAY — no change |
+| DECIMAL | Maps to BYTE_ARRAY in MDB; needs explicit handling in `ColumnValueEncoder` for correct comparable encoding; `ColumnDescriptor` gains `scale`/`precision` metadata fields |
+| Schema metadata | `TableDescriptor` is already JSON; needs a wrapped interface for programmatic read/update by the SQL layer |
+| SQL type names | A type-name registry in `sql/api` maps SQL DDL type strings (with parameterization) to `ColumnDescriptor` instances |
+
+---
+
+## Module: `sql/api`
+
+Depends on: `mdb-api`
+
+### 1. Extend `ColumnType` (additive constant)
+
+File to modify: `mdb-api/src/main/java/ssg/mdb/api/ColumnType.java`
+
+Add one constant:
+```java
+DECIMAL  // variable-length scaled decimal; stored as comparable byte array
+```
+
+`DECIMAL` is treated as a variable-size type (like TEXT / BYTE_ARRAY) in `fixedValueSize()`.
+The comparable binary encoding is defined in `sql/core`.
+
+### 2. Extend `ColumnDescriptor` (additive fields)
+
+File to modify: `mdb-api/src/main/java/ssg/mdb/api/ColumnDescriptor.java`
+
+Add two nullable fields to the record and Builder:
+```java
+Integer scale;      // DECIMAL only: digits after decimal point (null = unspecified)
+Integer precision;  // DECIMAL only: total significant digits (null = unspecified)
+```
+
+These are carried through JSON serialization in `TableDescriptor` and used by the SQL
+type adapter when constructing `BigDecimal` values.
+
+### 3. New interface: `RowStore`
+
+File: `sql/api/src/main/java/ssg/mdb/sql/api/RowStore.java`
+
+```java
+/**
+ * Row-oriented access layer over MDB's columnar storage.
+ *
+ * Row identity is a single long: MDB decomposes it internally into
+ * (fragmentId, rowIndex) using the configured rowBits split.
+ * Callers (SQL engine) treat rowId as opaque.
+ */
+public interface RowStore {
+    /** Scan all live rows in a table. Returns parallel arrays: rowIds and value arrays. */
+    RowScanResult scanRows(String snapshot, String ns, String table);
+
+    /** Read a single row by its opaque rowId. Returns null if deleted/missing. */
+    Object[] readRow(String snapshot, String ns, String table, long rowId);
+
+    /**
+     * Append a new row. Returns the assigned rowId.
+     * Values are in column-descriptor order from TableDescriptor.
+     */
+    long insertRow(String snapshot, String ns, String table, Object[] values);
+
+    /**
+     * Update a row in-place. Only columns at non-null positions in `values` are updated.
+     * Null entries in values[] mean "keep existing".
+     */
+    void updateRow(String snapshot, String ns, String table, long rowId, Object[] values);
+
+    /** Mark a row as deleted. */
+    void deleteRow(String snapshot, String ns, String table, long rowId);
+
+    /**
+     * Predicate-pushed scan: returns only rows matching the given search request.
+     * Falls back to full scan + filter if the predicate cannot be pushed into MDB.
+     */
+    RowScanResult findRows(String snapshot, String ns, String table,
+                           FragmentSearchRequest predicate);
+}
+```
+
+Supporting type:
+```java
+public record RowScanResult(long[] rowIds, List<Object[]> rows) {}
+```
+
+Row ID encoding convention: the SQL layer passes the `long rowId` directly.
+`ColumnStoreRowStore` (in `sql/core`) decomposes it via:
+```java
+long fragmentId = rowId >>> rowBits;   // same split as REFERENCE type for this table
+long rowIndex   = rowId & rowMask;
+long rowId      = (fragmentId << rowBits) | rowIndex;
+```
+`rowBits` is read from the primary-key `ColumnDescriptor.rowBits()` of the table, defaulting
+to 32 if no PK column exists.
+
+### 4. New interface: `SchemaView`
+
+File: `sql/api/src/main/java/ssg/mdb/sql/api/SchemaView.java`
+
+```java
+/**
+ * Readable view over MDB's JSON-backed table metadata.
+ * Wraps TableDescriptorStore to provide typed access without
+ * requiring callers to handle raw JSON or TableDescriptor directly.
+ */
+public interface SchemaView {
+    /** List all namespaces visible in the given snapshot. */
+    List<String> namespaces(String snapshot);
+
+    /** List all tables in a namespace. */
+    List<String> tables(String snapshot, String namespace);
+
+    /** Return the full descriptor, or null if untyped/missing. */
+    TableDescriptor descriptor(String snapshot, String namespace, String table);
+
+    /** Return column descriptors in definition order. */
+    List<ColumnDescriptor> columns(String snapshot, String namespace, String table);
+
+    /** Return a specific column descriptor. */
+    ColumnDescriptor column(String snapshot, String namespace, String table, String column);
+}
+```
+
+### 5. New interface: `SchemaEditor`
+
+File: `sql/api/src/main/java/ssg/mdb/sql/api/SchemaEditor.java`
+
+```java
+/**
+ * Write operations on MDB table metadata: used by DDL execution in the SQL layer.
+ */
+public interface SchemaEditor {
+    /** Create namespace + table + columns from a full descriptor. */
+    void createTable(String snapshot, TableDescriptor descriptor);
+
+    /** Add a column to an existing table descriptor. */
+    void addColumn(String snapshot, String namespace, String table, ColumnDescriptor column);
+
+    /** Remove a column from the table descriptor (schema-only; data remains). */
+    void dropColumn(String snapshot, String namespace, String table, String columnName);
+
+    /** Rename a column in the table descriptor. */
+    void renameColumn(String snapshot, String namespace, String table,
+                      String oldName, String newName);
+
+    /** Drop entire table descriptor and underlying column data. */
+    void dropTable(String snapshot, String namespace, String table);
+}
+```
+
+### 6. New interface: `SqlTypeRegistry`
+
+File: `sql/api/src/main/java/ssg/mdb/sql/api/SqlTypeRegistry.java`
+
+```java
+/**
+ * Maps SQL DDL type names (with optional parameterization) to MDB ColumnDescriptor
+ * configuration, and maps MDB ColumnType back to canonical SQL type names.
+ *
+ * Supports:
+ *   INTEGER / INT / TINYINT / SMALLINT / BIGINT → INT / BYTE / INT / LONG
+ *   FLOAT / REAL / DOUBLE PRECISION             → DOUBLE
+ *   DECIMAL(p,s) / NUMERIC(p,s)                 → DECIMAL (BYTE_ARRAY)
+ *   VARCHAR(n) / CHAR(n) / TEXT                 → TEXT (with optional maxLength)
+ *   BOOLEAN / BOOL                              → BOOLEAN
+ *   DATE / TIME / TIMESTAMP                     → LONG (epoch-based; SQL layer converts)
+ *   BLOB / BINARY / VARBINARY                   → BYTE_ARRAY
+ *   BIGINT (row references)                     → LONG (rowId convention)
+ */
+public interface SqlTypeRegistry {
+    /** Parse a SQL type token + optional parameters into a ColumnDescriptor builder. */
+    ColumnDescriptor.Builder fromSqlType(String typeName, Integer param1, Integer param2);
+
+    /** Return the canonical SQL type name for a given ColumnType (and optional meta). */
+    String toSqlTypeName(ColumnDescriptor descriptor);
+}
+```
+
+### 7. New interface: `StreamIngester`
+
+File: `sql/api/src/main/java/ssg/mdb/sql/api/StreamIngester.java`
+
+```java
+/**
+ * Append-only ingest port for streaming SQL.
+ * Buffers events and flushes full fragments to ColumnDataManager.
+ * Timestamp is stored in a dedicated _ts LONG column (first column by convention).
+ */
+public interface StreamIngester {
+    /** Ingest one event. eventTimestampMs is epoch milliseconds. */
+    void ingest(String namespace, String table, long eventTimestampMs, Object[] values);
+
+    /** Force flush of any buffered events (even partial fragment). */
+    void flush(String namespace, String table);
+}
+```
+
+---
+
+## Module: `sql/core`
+
+Depends on: `mdb-core`, `sql/api`
+
+### 8. Extend `ColumnValueEncoder` for DECIMAL
+
+File: `mdb-api/src/main/java/ssg/mdb/api/ColumnValueEncoder.java`
+(or override via wrapper in `sql/core` if modifying mdb-api is undesirable)
+
+Add DECIMAL case to `encodeInto`, `decodeFrom`, and `encodedSize`:
+
+```java
+case DECIMAL -> {
+    // BigDecimal → unscaled value as big-endian signed byte array, prefixed by 1-byte scale
+    // Comparable encoding: sign byte (0x00=negative, 0x80=zero, 0xFF=positive) + magnitude
+    BigDecimal bd = (BigDecimal) value;
+    byte[] unscaled = bd.unscaledValue().toByteArray();
+    int scale = bd.scale();
+    // 4-byte BE scale + sign-magnitude encoded unscaled bytes
+    // Negative numbers: bitwise complement of magnitude for lexicographic sort correctness
+    out.putIntBE(scale ^ 0x80000000);  // comparable scale
+    boolean negative = bd.signum() < 0;
+    if (negative) {
+        for (byte b : unscaled) out.putByte((byte)(~b));
+    } else {
+        out.putBytes(unscaled);
+    }
+}
+```
+
+Decoding reverses the above. `fixedValueSize()` returns -1 (variable) for DECIMAL.
+
+### 9. Implement `ColumnStoreRowStore`
+
+File: `sql/core/src/main/java/ssg/mdb/sql/core/ColumnStoreRowStore.java`
+
+Implements `RowStore`. Key design:
+
+- `scanRows`: reads each column's fragment byte[] via `ColumnDataManager.readColumn()`,
+  decodes all rows using `ColumnValueEncoder`, assembles `Object[]` per row, and computes
+  rowId = `(fragmentId << rowBits) | rowIndex` for each row slot.
+- `readRow`: decomposes rowId, loads only the needed fragment per column, decodes single slot.
+- `insertRow`: reads tail fragment for each column (or starts new fragment when full),
+  appends encoded value, writes back via `ColumnDataManager.writeColumn()`.
+  Returns `(newFragmentId << rowBits) | newRowIndex`.
+- `updateRow`: load fragment per column, patch byte at offset, write back.
+- `deleteRow`: sets the row flag byte to `FragmentRowFlag.DELETED` in each column's fragment.
+- `findRows`: delegates to `FragmentStore.searchRows()` for indexed columns, then decodes
+  `SearchResult.rows()` → `RowScanResult` via column codecs.
+
+`rowBits` for a table is resolved from the first `unique=true` column's `ColumnDescriptor.rowBits()`,
+defaulting to 32.
+
+### 10. Implement `MdbSchemaView` + `MdbSchemaEditor`
+
+File: `sql/core/src/main/java/ssg/mdb/sql/core/MdbSchemaView.java`
+File: `sql/core/src/main/java/ssg/mdb/sql/core/MdbSchemaEditor.java`
+
+Both wrap `TableDescriptorStore` (for descriptor CRUD) and `DatabaseImpl` (for namespace/table/column
+structure). `MdbSchemaEditor.createTable` calls:
+```
+db.createNamespace(ns)        // no-op if exists
+db.createTable(ns, table)
+db.createColumn(ns, table, col) for each column
+descriptorStore.save(snapshot, descriptor)
+```
+
+### 11. Implement `DefaultSqlTypeRegistry`
+
+File: `sql/core/src/main/java/ssg/mdb/sql/core/DefaultSqlTypeRegistry.java`
+
+Static mapping table, no external dependencies.
+Date/time types map to LONG with a marker in the column name convention or in a future
+`sqlTypeName` metadata field on `ColumnDescriptor` (see item 12).
+
+### 12. Optional: `sqlTypeName` field on `ColumnDescriptor`
+
+File to modify: `mdb-api/src/main/java/ssg/mdb/api/ColumnDescriptor.java`
+
+Add:
+```java
+String sqlTypeName;  // original SQL type string, e.g. "TIMESTAMP", "DECIMAL(10,2)"
+```
+
+Null means no SQL layer created this column. Persisted in JSON `TableDescriptor`.
+Used by the SQL layer to reconstruct the correct `SqlDataType` for result set metadata.
+
+### 13. Implement `BufferingStreamIngester`
+
+File: `sql/core/src/main/java/ssg/mdb/sql/core/BufferingStreamIngester.java`
+
+Implements `StreamIngester`. Holds an in-memory row buffer per `(namespace, table)`.
+When buffer reaches `rowsPerFragment`, encodes and flushes via `ColumnDataManager`.
+Thread-safe (one lock per table). `flush()` force-writes a partial fragment.
+
+---
+
+## Module: `sql/server`
+
+Depends on: `mdb-server-java`, `sql/core`
+
+### 14. `SchemaChangePublisher`
+
+File: `sql/server/src/main/java/ssg/mdb/sql/server/SchemaChangePublisher.java`
+
+Wraps `MdbSchemaEditor` + a list of `SchemaChangeListener` instances.
+Publishes `onCreateTable`, `onDropTable`, `onAlterTable` events after each successful edit.
+`DatabaseImpl` does not need modification — the SQL layer calls `SchemaChangePublisher`
+instead of `DatabaseImpl` directly for all DDL-triggered schema mutations.
+
+```java
+public interface SchemaChangeListener {
+    void onCreateTable(String snapshot, TableDescriptor descriptor);
+    void onDropTable(String snapshot, String namespace, String table);
+    void onAddColumn(String snapshot, String namespace, String table, ColumnDescriptor col);
+    void onDropColumn(String snapshot, String namespace, String table, String columnName);
+}
+```
+
+### 15. `RowIdEncoder` utility
+
+File: `sql/server/src/main/java/ssg/mdb/sql/server/RowIdEncoder.java`
+
+```java
+public final class RowIdEncoder {
+    public static long encode(long fragmentId, long rowIndex, int rowBits) {
+        return (fragmentId << rowBits) | rowIndex;
+    }
+    public static long fragmentId(long rowId, int rowBits) { return rowId >>> rowBits; }
+    public static long rowIndex(long rowId, int rowBits)   { return rowId & ((1L << rowBits) - 1); }
+}
+```
+
+Centralises the single convention used across ColumnStoreRowStore and any future remote
+protocol that carries row IDs.
+
+---
+
+## Summary of Changes Per Existing File
+
+| File | Change |
+|---|---|
+| `mdb-api/ColumnType.java` | + `DECIMAL` constant |
+| `mdb-api/ColumnDescriptor.java` | + `scale`, `precision`, `sqlTypeName` fields + Builder setters |
+| `mdb-api/ColumnValueEncoder.java` | + DECIMAL encode/decode/size cases |
+| All new code | In new `sql/` module — zero changes to server-java, ipc, shmem, jni |
+
+---
+
+## Build Setup
+
+`sql/pom.xml` (parent, packaging=pom):
+- Sub-modules: `api`, `core`, `server`
+- Version inherits from MDB root POM
+
+`sql/api/pom.xml`: depends on `mdb-api`
+`sql/core/pom.xml`: depends on `mdb-core`, `sql/api`
+`sql/server/pom.xml`: depends on `mdb-server-java`, `sql/core`
+
+Root `pom.xml`: add `<module>sql</module>`.
+
+---
+
+## Prerequisite for MDB-SQL Project
+
+The MDB-SQL project (separate plan) must wait until all items above are implemented and
+tested. Minimum viable gate:
+- `RowStore` implementation passes round-trip tests (insert → scan → update → delete)
+- DECIMAL encode/decode is byte-order correct (unit test with negative, zero, positive, scale variants)
+- `SqlTypeRegistry` covers all PEX-SQL `SqlDataType` values
+- `SchemaEditor.createTable` correctly provisions namespace + table + columns + descriptor JSON

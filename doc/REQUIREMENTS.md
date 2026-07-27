@@ -1,0 +1,250 @@
+# MDB Requirements
+
+## Project Timeline
+
+| Item | Value |
+|------|-------|
+| Start date | 2026-06-16 |
+| Java version | 21 |
+| Build systems | Maven + Gradle (dual) |
+| C++ standard | C++20 |
+| Java modules | 6 |
+| Java tests | 24 |
+| C++ tests | 10 |
+
+## Table of Contents
+- [Initial Implementation](#commit-initial---initial-implementation-2026-06-16)
+- [Integration Tests & Comparison](#commit-integration---integration-tests--comparison-2026-06-16)
+
+---
+
+## Commit: `initial` — Initial Implementation (2026-06-16)
+
+### Original Request
+> create java maven/gradle project in /Users/sergey.sidorov/NetBeansProjects/MDB for java + C++ DBMS. java maintains fragmented per-column database logical structure and writes/reads it via shared memory issuing fragments load/save commands via the same memory. C++ code part handles load/save operations and locks fragments im memory while performing it. fragments in memory may have different size though refer to same logical amount of data (1 fragment refers to portion of column data for rows associated with that fragment). C++ code stores fragments using DB naming conventions (should be shared via same memory) for DB snapshot, namespace, table, column, fragment. data are compressed on save and uncompressed on load so in memory only uncompressed data appear. allow also opposite approach: memory always contains compressed data for fragment and java code is responsible for its compression/uncompression leaving to C++ only files load/unload. original implementation must ensure proper synchronized data handling by both components without excessive logic on fragments content - just ensure database structure can be maintained on java level (snapshots, namespaces, tables, columns, fragments) and mutliple load/save operations in java and C++ compression modes pass data correctly. for tests use DB with 3 namespaces (home, work, leisure) with 5 tables in each and from 5 to 50 columns per table. demonstrate DB creation, making snapshot, DB scanning, db deletion. use 65535 rows per fragment but allow it to be configured. ensure with tests each component correctly manipulates with data. allow 2-way interaction of java with C++: JNI and 2 applications using shared memory. provide detailed documentation on data flow for each case with comparison of approaches. write documentation in a way similar to /Users/sergey.sidorov/NetBeansProjects/lego-flow project. split java part into reasonable modules.
+
+### Reformulated Requirements
+
+1. Java manages logical database structure: namespaces, tables, columns, fragments, snapshots.
+2. Fragment addressing: `(snapshot, namespace, table, column, fragmentId)`, stored as `<base>/<snap>/<ns>/<table>/<col>/<id>.frag`.
+3. Default rows per fragment: 65535; must be configurable.
+4. C++ handles fragment file I/O; Java communicates via shared memory.
+5. Two compression modes: SERVER_SIDE (C++ compresses/decompresses) and CLIENT_SIDE (Java compresses/decompresses).
+6. Two integration modes: JNI (in-process) and shared memory IPC (two-process).
+7. Shared memory protocol uses fixed-size command slots with polling synchronization.
+8. Java compression codecs: LZ4, Snappy, ZSTD.
+9. C++ compression libraries: LZ4, ZSTD (with identity fallback).
+10. Test database: 3 namespaces × 5 tables × 5–50 columns; demonstrate creation, snapshot, scan, deletion.
+11. Both JNI and IPC integration test suites run against the same test schema.
+12. Documentation follows lego-flow style: badges, Mermaid diagrams, per-module README/CLAUDE/ARCHITECTURE, root DATA_FLOW.md.
+
+### Final Design Decisions
+
+- **6 Java modules**: mdb-api (interfaces), mdb-core (logic), mdb-shmem (protocol), mdb-compression (codecs), mdb-jni (JNI), mdb-ipc (IPC).
+- **Dual build**: Maven + Gradle in parallel, mirroring lego-flow.
+- **Shared memory layout**: 256-byte header + N×512-byte command slots + data arena. Layout constants duplicated in Java (`ShmemLayout.java`) and C++ (`shmem_layout.h`) — must remain identical.
+- **Polling synchronization**: Java spins on slot status with 1ms sleep; C++ server loops over all slots. Simple and avoids POSIX semaphore complexity for the reference implementation.
+- **Fragment registry**: in-memory only; no schema persistence across JVM restarts.
+- **Snapshot model**: copies fragment registry entries (metadata), not data files — snapshot refers to already-existing files.
+- **Compression wire format**: 4-byte LE original-size prefix + compressed payload — same format in both Java and C++ implementations to allow cross-side interoperability.
+- **Integration tests guarded** by `@EnabledIfSystemProperty(named="mdb.integration", matches="true")` — no native build required for CI.
+
+### Implementation Details
+
+**mdb-api**: `FragmentId`, `Fragment`, `MdbConfig`, `FragmentStore`, `CompressionCodec`, `DatabaseStructure`, `CompressionMode`, `IntegrationMode`, `CompressionAlgorithm`, `MdbException`, `MdbStorageException`, `MdbCompressionException`.
+
+**mdb-core**: `FragmentRegistry`, `NamespaceRegistry`, `SnapshotRegistry`, `ColumnDataManager`, `DatabaseImpl`, `DbScanner`, `DbScanResult`.
+
+**mdb-shmem**: `ShmemLayout`, `CommandSlot`, `CommandType`, `SlotStatus`.
+
+**mdb-compression**: `Lz4CompressionCodec`, `SnappyCompressionCodec`, `ZstdCompressionCodec`, `CompressionCodecFactory`.
+
+**mdb-jni**: `MdbNative`, `NativeLibraryLoader`, `JniFragmentStore`.
+
+**mdb-ipc**: `ShmemChannel`, `ShmemFragmentStore`, `ShmemServerProcess`.
+
+**native/**: `fragment_store.h/cpp`, `compressor.h/cpp`, `shmem_layout.h`, `shmem_server.h/cpp`, `main_server.cpp`, `jni_bridge.cpp`, `ssg_mdb_jni_MdbNative.h`, CMakeLists.txt, GoogleTest suites.
+
+### Test Coverage
+
+- `mdb-api`: 6 tests — FragmentId path, MdbConfig builders/validation
+- `mdb-core`: 8 tests — FragmentRegistry, DatabaseImpl CRUD/snapshot/scan/drop
+- `mdb-shmem`: 3 tests — slot offsets, CommandSlot round-trip, string truncation
+- `mdb-compression`: 6 parameterised tests (LZ4/Snappy/ZSTD) — round-trip + compression ratio
+- `mdb-jni` (integration): 6 tests guarded by `mdb.integration=true` — creation, snapshot, scan, deletion, both compression modes
+- `mdb-ipc` (integration): 5 tests guarded by `mdb.integration=true` — same scenarios via IPC
+- C++ (GoogleTest): 10 tests — FragmentStore (6) + Compressor (4)
+- **Total pure-Java tests**: 24 passing
+- **Total C++ tests**: 10 passing
+
+---
+
+## Commit: `integration` — Integration Tests & Comparison (2026-06-16)
+
+### Original Request
+> add integration tests for both modes and execute them. create document with comparison of the two variants and recommendations. Note: actual single and 2-process runs must be executed and, if any specifics of running detected - documented. also add costs document and apply same rules for documentation as in referred project.
+
+### Reformulated Requirements
+
+1. Execute JNI integration tests (`mdb-jni`) with actual native library.
+2. Execute IPC integration tests (`mdb-ipc`) with actual C++ server binary.
+3. Record per-test timing data from test runs.
+4. Document any platform-specific issues discovered during execution.
+5. Create `doc/INTEGRATION_COMPARISON.md` with measured timings, architectural comparison, compression mode comparison, runtime specifics, and recommendations.
+6. Create `doc/COSTS.md` following lego-flow format (metrics table per session).
+7. Update `doc/REQUIREMENTS.md` with this section.
+8. Update `CLAUDE.md` and `mdb-ipc/doc/ARCHITECTURE.md` with macOS file-backed mmap findings.
+
+### Integration Test Execution Results
+
+Both suites were run via `mvn test -Dmdb.integration=true` on macOS Darwin 25.5.0 (arm64).
+
+```
+# JNI (requires: -Dmdb.native.path=.../libmdb_jni.dylib)
+mvn test -pl mdb-jni -Dmdb.integration=true \
+    -Dmdb.native.path=$(pwd)/native/build/libmdb_jni.dylib
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.158 s
+
+# IPC (requires: -Dmdb.server.path=.../mdb-server)
+mvn test -pl mdb-ipc -Dmdb.integration=true \
+    -Dmdb.server.path=$(pwd)/native/build/mdb-server
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.41 s
+```
+
+### Platform-Specific Findings (macOS)
+
+#### macOS: POSIX shm_open objects are not filesystem-visible
+
+On macOS, `shm_open(2)` creates kernel-managed `PSXSHM` objects. These do **not** appear as files
+under `/private/tmp` or anywhere else in the filesystem, even when the object name starts with `/`.
+They cannot be opened via `java.io.RandomAccessFile` or `java.nio.channels.FileChannel.open()`.
+
+This was discovered via `lsof` output showing the segment as type `PSXSHM` with no filesystem path,
+while `ls /private/tmp/mdb_test_shmem_manual` returned "No such file or directory" — despite the
+C++ server running with the segment open.
+
+**Resolution**: Replaced `shm_open` + `shm_unlink` with `open(2)` on a regular file path in
+`/tmp`, followed by `ftruncate` and `mmap(MAP_SHARED)`. Both Java (`ShmemChannel.java`) and C++
+(`shmem_server.cpp`) now use the same file path. The approach is portable: works on both macOS and
+Linux. `MdbConfig.shmemName()` now holds a full file path (e.g. `/tmp/mdb_shmem`).
+
+Key code changes:
+- `native/src/shmem_server.cpp`: `::open()` instead of `shm_open()`; `::unlink()` on shutdown
+- `mdb-ipc/src/main/java/ssg/mdb/ipc/ShmemChannel.java`: uses `RandomAccessFile` on the full path
+- `mdb-ipc/src/main/java/ssg/mdb/ipc/ShmemServerProcess.java`: polls for file existence instead
+  of sleeping a fixed duration
+
+#### IPC server startup race condition
+
+The original `ShmemServerProcess.start()` slept 500 ms after launching the process. Under load,
+the C++ server occasionally had not yet created the shmem file when Java tried to open it.
+
+**Resolution**: `start()` now polls `Files.exists(Path.of(shmPath))` with 50 ms intervals up to
+3 seconds. If the process exits before the file appears, it captures and includes stdout/stderr in
+the exception message.
+
+#### Java 21 restricted method warning for native library loading
+
+Loading a native library via `System.loadLibrary` or `System.load` on Java 21 emits:
+```
+WARNING: A restricted method in java.lang.System has been called
+```
+This is not a runtime error. Suppress with JVM arg `--enable-native-access=ALL-UNNAMED`.
+
+### Key Measured Timings
+
+| Test | JNI | IPC | Delta |
+|------|-----|-----|-------|
+| Single fragment round-trip (SERVER_SIDE compression) | 0.009 s | 0.126 s | 14× |
+| DB creation (3 ns × 5 tables × 5–50 cols) | 2.017 s | 2.617 s | +30% |
+| Snapshot creation | 2.059 s | 2.667 s | +29% |
+| DB scan | 2.007 s | 2.685 s | +34% |
+| DB deletion | 2.010 s | 3.301 s | +64% |
+
+### Design Decisions (this commit)
+
+- **File-backed mmap chosen over POSIX shm_open** for portability on macOS; no protocol or layout
+  changes required — same `ShmemLayout` constants, same slot structure.
+- **shmemName field reinterpreted** as a full file path in `MdbConfig`; callers must supply a
+  directory prefix (e.g. `/tmp/`) explicitly. Tests use pid-suffixed path to allow parallel runs.
+- **COSTS.md** follows lego-flow format: metrics table with token/tool/time/file/line estimates.
+- **INTEGRATION_COMPARISON.md** documents measured timings, all 4 compression×integration combos,
+  platform specifics, and a concise recommendation (JNI by default; IPC for fault isolation).
+
+---
+
+## Commit: `transactions` — Transaction Manager (2026-06-17)
+
+### Original Request
+
+> Create a new Maven module `mdb-tx` implementing optimistic-concurrency transaction management
+> over any `FragmentStore`. Snapshot-isolated reads/writes, conflict detection (version-based +
+> content hook), nested transactions, 20 unit tests, JNI benchmark, architecture docs.
+
+### Requirements
+
+1. Each transaction gets its own `_tx_<uuid>` snapshot directory for staged writes.
+2. Reads check tx snapshot first, fall back to base snapshot (empty string = live).
+3. Commit copies tx fragments to target snapshot, checks for conflicts, then cleans up.
+4. Rollback deletes all tx snapshot fragments without merging.
+5. Conflict = same fragment committed by another tx between this tx's begin and commit (version counter).
+6. Nested transactions: inner tx base = outer tx's snapshot; commit merges inner into outer.
+7. If no TransactionManager is used, TransactionalFragmentStore delegates directly.
+8. ConflictDetector interface — extension point; default impl always returns false.
+
+### Design Decisions
+
+- **Optimistic concurrency** chosen over pessimistic locking to avoid blocking reads.
+- **Version counter** (AtomicLong) incremented per commit; fragment versions tracked in ConcurrentHashMap.
+- **Nested conflict detection** compares logical fragment identity across snapshots (reSnapshot helper).
+- **TransactionalFragmentStore** is per-instance, not ThreadLocal — simpler API, caller responsible for thread safety.
+- **DefaultConflictDetector** is a singleton constant; no allocation on the hot path.
+
+---
+
+## Commit: `temp-namespace-and-cpp-master` — Temporary Namespace + C++ Distributed Master (2026-06-18)
+
+### Original Request
+
+> Implement two features:
+> 1. C++ distributed master — C++ SocketServer can act as master for Java remote nodes via coordPort = tcpPort + 1.
+> 2. Temporary namespace — reserved namespace `_temp` whose fragments are never merged into `_live` on commit, never pushed to master, and auto-cleaned at transaction end.
+
+### Requirements
+
+1. `TemporaryNamespace.NAME = "_temp"` constant in `mdb-api`.
+2. Java `TransactionManagerImpl.commit()` skips `_temp` fragments (never copies to live/target snapshot).
+3. Java `RemoteFragmentStore.commitDelta()` filters out `_temp/` directory before pushing delta.
+4. Java `DeltaPushProtocol.readDelta()` skips `_temp` namespace frames on the master side (second line of defence).
+5. C++ `TxManager.listTxFragments()` skips files under `_temp/`.
+6. C++ `DistributedServer` listens on `coordPort`, handles CMD_NODE_READY/PUSH_DELTA/HEARTBEAT from Java remotes.
+7. C++ `main_server.cpp` accepts `--coord-port` flag to start `DistributedServer`.
+8. All new tests pass.
+
+### Design Decisions
+
+- **Two-layer defence** for temp namespace exclusion: remote filters before sending; master filters on receive. This prevents any accidental push even if remote filtering is bypassed.
+- **DistributedServer uses its own FileFragmentStore** sharing the same `basePath` as the shmem/socket servers. TxManager's internal mutex serialises concurrent commits safely.
+- **FilterTempNamespace copies only when needed**: if no `_temp` subdir exists, `RemoteFragmentStore` returns the original txDir (zero overhead for the common case).
+- **C++ DistributedServer is decoupled** from SocketServer — it runs on a separate port with independent accept loop and detached client threads.
+
+### New Files
+
+| File | Description |
+|------|-------------|
+| `mdb-api/.../TemporaryNamespace.java` | Reserved namespace constant + predicate |
+| `native/include/distributed_server.h` | C++ coordination server header |
+| `native/src/distributed_server.cpp` | C++ coordination server implementation |
+| `native/test/distributed_server_test.cpp` | C++ tests: handshake, empty delta, _temp skip, heartbeat |
+| `native/test/tx_manager_temp_test.cpp` | C++ tests: _temp skipped on commit, cleaned on rollback |
+| `mdb-tx/.../TemporaryNamespaceTest.java` | Java tx tests: _temp skipped on commit, cleaned on rollback |
+| `mdb-distributed/.../TemporaryNamespaceDistributedTest.java` | Distributed test: _temp not present on master after commit |
+| `mdb-distributed/.../CppMasterInteropTest.java` | Disabled integration test: Java remote ↔ C++ master |
+| `doc/TEMPORARY_NAMESPACE.md` | _temp semantics documentation |
+| `doc/DISTRIBUTED.md` | Distributed mode documentation |
+
+### Test Coverage
+
+- Java new tests: 3 (TemporaryNamespaceTest ×2, TemporaryNamespaceDistributedTest ×1)
+- C++ new tests: 6 (DistributedServerTest ×4, TxManagerTempTest ×2)
+- All 35 C++ tests passing; all Java distributed tests passing

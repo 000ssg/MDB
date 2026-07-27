@@ -1,0 +1,12 @@
+target/
+build/
+*.class
+*.jar
+*.dylib
+*.so
+*.o
+*.a
+.gradle/
+.idea/
+*.iml
+**/__pycache__/
