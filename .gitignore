@@ -2,6 +2,9 @@ target/
 build/
 *.class
 *.jar
+
+# Gradle wrapper (must be committed)
+!gradle/wrapper/gradle-wrapper.jar
 *.dylib
 *.so
 *.o
