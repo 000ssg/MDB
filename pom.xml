@@ -29,7 +29,7 @@
         <java.version>25</java.version>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <junit.version>5.11.3</junit.version>
+        <junit.version>5.11.4</junit.version>
         <assertj.version>3.26.3</assertj.version>
         <lz4.version>1.8.0</lz4.version>
         <snappy.version>1.1.10.7</snappy.version>

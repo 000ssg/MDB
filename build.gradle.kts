@@ -19,12 +19,13 @@ subprojects {
         options.release.set(project.findProperty("javaRelease").toString().toInt())
     }
     repositories {
+        mavenLocal()
         mavenCentral()
     }
     dependencies {
         "testImplementation"("org.junit.jupiter:junit-jupiter:${project.findProperty("junitVersion")}")
         "testImplementation"("org.assertj:assertj-core:${project.findProperty("assertjVersion")}")
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:${project.findProperty("junitPlatformVersion")}")
     }
 
     // ── Test configuration ─────────────────────────────────────────────
@@ -33,6 +34,7 @@ subprojects {
         // ── Disable parallel test execution within each module.
         //    Tests use shared native resources and IPC channels not safe for parallel execution.
         maxParallelForks = 1
+        dependsOn(tasks.named("jar"))
     }
 
     // Helper to add an internal module dependency by name.
