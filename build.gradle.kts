@@ -1,3 +1,6 @@
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.api.plugins.JavaPluginExtension
+
 val aggregatorNames = setOf("mdb-distributed", "sql", "mdb-stat")
 
 subprojects {
@@ -23,8 +26,13 @@ subprojects {
         "testImplementation"("org.assertj:assertj-core:${project.findProperty("assertjVersion")}")
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
     }
+
+    // ── Test configuration ─────────────────────────────────────────────
     tasks.withType<Test> {
         useJUnitPlatform()
+        // ── Disable parallel test execution within each module.
+        //    Tests use shared native resources and IPC channels not safe for parallel execution.
+        maxParallelForks = 1
     }
 
     // Helper to add an internal module dependency by name.

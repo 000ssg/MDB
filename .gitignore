@@ -10,3 +10,15 @@ build/
 .idea/
 *.iml
 **/__pycache__/
+
+# Agent worktrees
+.claude/
+
+# Cost tracking artifacts
+costs/
+*-guessed-vs-actual-estimates*
+buildSrc/.gradle/
+buildSrc/build/
+
+# Maven surefire reports
+.surefire-*

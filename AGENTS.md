@@ -160,7 +160,7 @@ with a raw address from `DirectBuffer.address()` is **not recommended** — it c
 ### Running the Java Server
 
 ```bash
-java -jar mdb-server-java/target/mdb-server-java-1.0.0-SNAPSHOT.jar \
+java -jar mdb-server-java/target/mdb-server-java-0.1.0-SNAPSHOT.jar \
     --shmem /tmp/mdb_shmem \
     --base /data/mdb \
     --tcp-port 9999
@@ -173,3 +173,65 @@ No `--add-opens` flags are required. The server uses `MappedByteBuffer` via stan
 - `DatabaseImpl` creates snapshots by copying `FragmentRegistry` entries; actual data copying (if needed) is the caller's responsibility.
 - C++ code uses C++20 `std::filesystem` for all path operations.
 - Integration test classes are annotated `@EnabledIfSystemProperty(named="mdb.integration", matches="true")` — they never run in CI without explicit opt-in.
+
+---
+
+# Testing Guidelines for CI Reliability
+
+## Anti-Patterns to Avoid
+
+### 1. Fixed Thread.sleep() Without Latch Verification ❌
+**Never use:** `Thread.sleep(N)` as the primary mechanism to wait for async operations on CI runners.
+
+**Always use:** CountDownLatch with generous timeouts + latch verification AFTER the operation.
+
+### 2. Insufficient Polling Timeouts ❌
+**Never use:** Fixed timeouts < 5 seconds for operations involving network I/O or executor scheduling on CI runners.
+
+**Always use:** Minimum 5 seconds for simple operations, 10 seconds for server-side processing. Poll every 50ms.
+
+### 3. Warmup Requests for Subscription Readiness ❌
+**Never use:** Extra "warmup" requests before real test operations.
+
+**Always use:** Dedicated subscription callback or health check endpoint that signals actual readiness.
+
+## Pre-Approved Build Commands
+
+**Maven:**
+```bash
+mvn clean install
+```
+
+**Gradle (full test suite):**
+```bash
+./gradlew test
+```
+
+### Structural Rules
+
+1. **Never remove parent references** from child modules — they ensure inheritance from the correct parent POM hierarchy.
+2. **Root POM groupId is ssg** — all child module dependency declarations must use this groupId.
+3. **Native library constraint**: `ShmemLayout.java` and `native/include/shmem_layout.h` must remain identical.
+4. **Integration tests** are gated via `@EnabledIfSystemProperty` — they never run in CI without explicit opt-in.
+
+### Final Verification Protocol (MUST run before reporting "verified")
+
+**Before any PR, run BOTH build systems:**
+
+1. **Maven:** `mvn clean test`
+2. **Gradle:** `./gradlew clean test --rerun-tasks`
+
+**NEVER report "verified" without explicitly running BOTH Maven and Gradle clean test commands.**
+
+---
+
+## Documentation & Graphics Guidelines
+
+### Mermaid Graphics (REQUIRED)
+Always use Mermaid diagrams instead of ASCII graphics. Use Mermaid `graph TD` or `graph LR` for architecture diagrams. Use Mermaid sequence diagrams for protocol flows.
+
+### Documentation Update Checklist
+Before committing changes that affect code structure:
+1. Update README.md: module descriptions, build instructions
+2. Update module docs — if the module's public API changed
+3. Update AGENTS.md: add any new structural rules or build system changes

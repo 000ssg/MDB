@@ -13,7 +13,7 @@ cd /path/to/MDB
 mvn install -DskipTests
 
 # Run
-java -jar mdb-server-java/target/mdb-server-java-1.0.0-SNAPSHOT.jar \
+java -jar mdb-server-java/target/mdb-server-java-0.1.0-SNAPSHOT.jar \
     --shmem /tmp/mdb_shmem \
     --base /data/mdb
 ```
