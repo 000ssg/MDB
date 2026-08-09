@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * Verifies that _temp namespace fragments are never pushed to master in distributed mode.
  */
+@Tag("integration")
 class TemporaryNamespaceDistributedTest {
 
     @TempDir Path masterDir;

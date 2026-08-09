@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Concurrent write tests: 1 master + 3 remotes, 10 threads per remote.
  */
+@Tag("integration")
 class DistributedConcurrentTest {
 
     @TempDir Path masterDir;

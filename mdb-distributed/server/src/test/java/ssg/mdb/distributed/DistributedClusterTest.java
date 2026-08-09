@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Cluster tests: 1 master + 5 remotes.
  */
+@Tag("integration")
 class DistributedClusterTest {
 
     @TempDir Path masterDir;

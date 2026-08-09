@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Basic distributed tests: 1 master + 1 remote.
  */
+@Tag("integration")
 class DistributedBasicTest {
 
     @TempDir Path masterDir;

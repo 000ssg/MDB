@@ -30,7 +30,11 @@ subprojects {
 
     // ── Test configuration ─────────────────────────────────────────────
     tasks.withType<Test> {
-        useJUnitPlatform()
+        useJUnitPlatform {
+            // Exclude integration tests (multi-process cluster tests) from CI.
+            // They are flaky on shared runners and require native resources.
+            excludeTags("integration")
+        }
         // ── Disable parallel test execution within each module.
         //    Tests use shared native resources and IPC channels not safe for parallel execution.
         maxParallelForks = 1

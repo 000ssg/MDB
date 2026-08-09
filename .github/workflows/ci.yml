@@ -4,7 +4,8 @@
 # Build strategy:
 #   • Gradle handles everything: compile + unit tests + JaCoCo coverage reports
 #   • Maven coverage gate for aggregated JaCoCo reports
-#   • Integration tests (JNI/IPC) require native build — excluded from CI
+#   • Integration tests (tagged @Tag("integration")) are excluded from CI
+#     across both Gradle and Maven — they require native build or multi-process clusters
 #
 # Conditional execution:
 #   Set `skip-coverage` label on PR to skip coverage gate
