@@ -1,5 +1,7 @@
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
 
 val aggregatorNames = setOf("mdb-distributed", "sql", "mdb-stat")
 
@@ -128,6 +130,64 @@ subprojects {
         "mdb-stat-core" -> dependencies {
             mod("mdb-stat-api")
             mod("mdb-core")
+        }
+    }
+}
+
+
+// ── Maven Publish — for publishing to local repo or GitHub Packages ──
+subprojects.forEach { subproject ->
+    subproject.plugins.apply("maven-publish")
+    
+    subproject.configure<PublishingExtension> {
+        publications.create("maven", MavenPublication::class.java) {
+            // For aggregator (pom-style) projects, publish as POM
+            if (subproject.name in aggregatorNames) {
+                pom {
+                    packaging = "pom"
+                }
+            } else {
+                from(subproject.components.getByName("java"))
+            }
+            
+            groupId = subproject.group.toString()
+            artifactId = subproject.name
+            version = subproject.version.toString()
+            
+            pom {
+                name.set(subproject.name)
+                description.set(subproject.description ?: "MDB ${subproject.name} module")
+                url.set("https://github.com/000ssg/MDB")
+                
+                licenses {
+                    license {
+                        name.set("MIT")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("000ssg")
+                        name.set("Sergey Sidorov")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git@github.com:000ssg/MDB.git")
+                    developerConnection.set("scm:git:git@github.com:000ssg/MDB.git")
+                    url.set("https://github.com/000ssg/MDB")
+                }
+            }
+        }
+        
+        repositories {
+            maven {
+                name = "GitHubPackages"
+                url = uri("https://m.pkg.github.com/000ssg/MDB")
+                credentials {
+                    username = project.findProperty("gpr.user") as String? ?: System.getenv("GITHUB_ACTOR")
+                    password = project.findProperty("gpr.key") as String? ?: System.getenv("GITHUB_TOKEN")
+                }
+            }
         }
     }
 }
