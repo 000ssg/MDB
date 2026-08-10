@@ -6,11 +6,13 @@ import org.gradle.api.publish.maven.MavenPublication
 val aggregatorNames = setOf("mdb-distributed", "sql", "mdb-stat")
 
 subprojects {
+    // Set group and version for all subprojects (including pom-style aggregators)
+    group = "ssg"
+    version = rootProject.version
+
     if (name in aggregatorNames) return@subprojects
 
     apply(plugin = "java-library")
-    group = "ssg"
-    version = rootProject.version
 
     configure<JavaPluginExtension> {
         toolchain {
