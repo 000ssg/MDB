@@ -25,6 +25,9 @@ class JavaServerFunctionalTest {
 
     static final String NS = "ns", TBL = "tbl", COL = "col";
 
+    private static final java.util.concurrent.atomic.AtomicInteger TEST_COUNTER =
+        new java.util.concurrent.atomic.AtomicInteger(0);
+
     static FragmentId id(int n) { return new FragmentId("", NS, TBL, COL, n); }
     static Fragment frag(int n) { return Fragment.uncompressed(id(n), ("data_" + n).getBytes()); }
 
@@ -36,7 +39,9 @@ class JavaServerFunctionalTest {
 
     @BeforeEach
     void setUp(@TempDir Path tmp) throws Exception {
-        shmemPath = tmp.resolve("mdb_test_shmem_" + ProcessHandle.current().pid());
+        shmemPath = Path.of(System.getProperty("java.io.tmpdir"))
+                .resolve("mdb_test_shmem_" + ProcessHandle.current().pid() + "_"
+                         + TEST_COUNTER.incrementAndGet());
         Path base = tmp.resolve("data");
         Files.createDirectories(base);
 
@@ -190,7 +195,7 @@ class JavaServerFunctionalTest {
 
     @Test
     void testCommitTxViaShmem(@TempDir Path tmp2) throws Exception {
-        Path shmem2 = tmp2.resolve("shmem_tx");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem_tx_" + System.nanoTime());
         Path base2  = tmp2.resolve("data_tx");
         Files.createDirectories(base2);
 
@@ -229,7 +234,7 @@ class JavaServerFunctionalTest {
 
     @Test
     void testRollbackTxViaShmem(@TempDir Path tmp2) throws Exception {
-        Path shmem2 = tmp2.resolve("shmem_rb");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem_rb_" + System.nanoTime());
         Path base2  = tmp2.resolve("data_rb");
         Files.createDirectories(base2);
 
@@ -267,7 +272,7 @@ class JavaServerFunctionalTest {
 
     @Test
     void testSharedStoreShmemAndTcp(@TempDir Path tmp2) throws Exception {
-        Path shmem2 = tmp2.resolve("shmem_shared");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem_shared_" + System.nanoTime());
         Path base2  = tmp2.resolve("data_shared");
         Files.createDirectories(base2);
 
@@ -322,7 +327,7 @@ class JavaServerFunctionalTest {
     @Test
     void testCommitTxSkipsTemporaryNamespace(@TempDir Path tmp2) throws Exception {
         Path base2  = tmp2.resolve("data_temp_ns");
-        Path shmem2 = tmp2.resolve("shmem_temp_ns");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem_temp_ns_" + System.nanoTime());
         Files.createDirectories(base2);
 
         JavaMdbServer txTcpServer = JavaMdbServer.builder()
@@ -379,7 +384,7 @@ class JavaServerFunctionalTest {
     void testTcpViaJavaServer(@TempDir Path tmp2) throws Exception {
         Path base2 = tmp2.resolve("tcp");
         Files.createDirectories(base2);
-        Path shmem2 = tmp2.resolve("shmem2");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem2_" + System.nanoTime());
 
         JavaMdbServer tcpServer = JavaMdbServer.builder()
             .shmemPath(shmem2.toString())
@@ -415,7 +420,7 @@ class JavaServerFunctionalTest {
     @Test
     void testDistributedCommandOnDataPortReturnsError99(@TempDir Path tmp2) throws Exception {
         Path base2  = tmp2.resolve("data_dist_err");
-        Path shmem2 = tmp2.resolve("shmem_dist_err");
+        Path shmem2 = Path.of(System.getProperty("java.io.tmpdir")).resolve("mdb_test_shmem_dist_err_" + System.nanoTime());
         Files.createDirectories(base2);
 
         JavaMdbServer tcpSrv = JavaMdbServer.builder()

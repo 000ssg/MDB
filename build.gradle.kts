@@ -39,6 +39,8 @@ subprojects {
         //    Tests use shared native resources and IPC channels not safe for parallel execution.
         maxParallelForks = 1
         dependsOn(tasks.named("jar"))
+        // Allow MappedBufferCleaner to invoke DirectByteBuffer.cleaner() via reflection.
+        // Required on Java 17+ where java.base/java.nio is not open to unnamed modules.
     }
 
     // Helper to add an internal module dependency by name.
