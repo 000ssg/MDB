@@ -6,7 +6,7 @@
     <parent>
         <groupId>ssg</groupId>
         <artifactId>mdb</artifactId>
-        <version>0.1.0</version>
+        <version>0.2.0-SNAPSHOT</version>
     </parent>
     <artifactId>mdb-core</artifactId>
     <name>MDB Core — DB logical structure manager</name>
