@@ -1,6 +1,7 @@
 package ssg.mdb.ipc;
 
 import ssg.mdb.api.MdbException;
+import ssg.mdb.shmem.MappedBufferCleaner;
 import ssg.mdb.shmem.ShmemLayout;
 
 import java.io.RandomAccessFile;
@@ -50,5 +51,8 @@ public class ShmemChannel implements AutoCloseable {
     public MappedByteBuffer buffer() { return buffer; }
 
     @Override
-    public void close() throws Exception { raf.close(); }
+    public void close() throws Exception {
+        MappedBufferCleaner.unmap(buffer);
+        raf.close();
+    }
 }

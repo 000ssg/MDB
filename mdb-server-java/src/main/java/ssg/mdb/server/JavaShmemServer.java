@@ -3,6 +3,7 @@ package ssg.mdb.server;
 import ssg.mdb.api.*;
 import ssg.mdb.cache.CacheConfig;
 import ssg.mdb.cache.CachingFragmentStore;
+import ssg.mdb.shmem.MappedBufferCleaner;
 import ssg.mdb.shmem.ShmemLayout;
 
 // mdb-api types used in vacuum/drop handlers:
@@ -213,11 +214,11 @@ public class JavaShmemServer implements Closeable {
             if (store != null && injectedStore == null) store.close();
         } catch (IOException ignored) {}
         try {
+            MappedBufferCleaner.unmap(mem);
             if (channel != null) channel.close();
             if (raf != null) raf.close();
         } catch (IOException ignored) {}
-        try { java.nio.file.Files.deleteIfExists(java.nio.file.Path.of(cfg.shmemPath())); }
-        catch (IOException ignored) {}
+        MappedBufferCleaner.deleteMappedFile(java.nio.file.Path.of(cfg.shmemPath()));
     }
 
     // ── Worker loop ───────────────────────────────────────────────────────────

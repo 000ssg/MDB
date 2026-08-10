@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 @Disabled("requires C++ build: mvn test -Dmdb.integration=true -Dmdb.server.path=...")
 @DisabledIfSystemProperty(named = "mdb.integration", matches = "true", disabledReason = "requires explicit opt-in")
+@Tag("integration")
 class CppMasterInteropTest {
 
     @TempDir Path tmpDir;

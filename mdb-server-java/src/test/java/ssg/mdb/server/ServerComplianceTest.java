@@ -88,7 +88,8 @@ class ServerComplianceTest {
                     store = new InMemoryFragmentStore();
                 }
                 case JAVA_TCP -> {
-                    Path shmemPath = tmp.resolve("shmem_tcp_" + System.nanoTime());
+                    Path shmemPath = Path.of(System.getProperty("java.io.tmpdir"))
+                            .resolve("mdb_test_shmem_tcp_" + System.nanoTime());
                     JavaMdbServer server = buildServer(shmemPath, base, true, false);
                     serverThread = new JavaMdbServerThread(server);
                     serverThread.start();
@@ -98,7 +99,8 @@ class ServerComplianceTest {
                     store = tcpStore;
                 }
                 case JAVA_UDP -> {
-                    Path shmemPath = tmp.resolve("shmem_udp_" + System.nanoTime());
+                    Path shmemPath = Path.of(System.getProperty("java.io.tmpdir"))
+                            .resolve("mdb_test_shmem_udp_" + System.nanoTime());
                     JavaMdbServer server = buildServer(shmemPath, base, false, true);
                     serverThread = new JavaMdbServerThread(server);
                     serverThread.start();
@@ -107,7 +109,8 @@ class ServerComplianceTest {
                             buildConfig(shmemPath, base));
                 }
                 case JAVA_SHMEM -> {
-                    Path shmemPath = tmp.resolve("shmem_shm_" + System.nanoTime());
+                    Path shmemPath = Path.of(System.getProperty("java.io.tmpdir"))
+                            .resolve("mdb_test_shmem_shm_" + System.nanoTime());
                     JavaMdbServer server = buildServer(shmemPath, base, false, false);
                     serverThread = new JavaMdbServerThread(server);
                     serverThread.start();

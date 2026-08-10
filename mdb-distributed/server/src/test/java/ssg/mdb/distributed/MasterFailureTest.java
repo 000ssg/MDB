@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Master failure and recovery tests.
  */
+@Tag("integration")
 class MasterFailureTest {
 
     @TempDir Path masterDir;

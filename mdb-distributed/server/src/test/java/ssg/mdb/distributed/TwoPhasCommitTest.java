@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>Port range: 19601–19610.
  */
+@Tag("integration")
 class TwoPhasCommitTest {
 
     @TempDir Path masterDir;

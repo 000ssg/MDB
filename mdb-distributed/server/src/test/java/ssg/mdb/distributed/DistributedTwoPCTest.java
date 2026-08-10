@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Two-phase commit protocol tests.
  */
+@Tag("integration")
 class DistributedTwoPCTest {
 
     @TempDir Path masterDir;

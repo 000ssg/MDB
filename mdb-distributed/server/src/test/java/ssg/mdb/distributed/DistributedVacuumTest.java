@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Vacuum tests: 1 master + 2 remotes.
  */
+@Tag("integration")
 class DistributedVacuumTest {
 
     @TempDir Path masterDir;

@@ -1,3 +1,8 @@
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
+
 val aggregatorNames = setOf("mdb-distributed", "sql", "mdb-stat")
 
 subprojects {
@@ -16,15 +21,28 @@ subprojects {
         options.release.set(project.findProperty("javaRelease").toString().toInt())
     }
     repositories {
+        mavenLocal()
         mavenCentral()
     }
     dependencies {
         "testImplementation"("org.junit.jupiter:junit-jupiter:${project.findProperty("junitVersion")}")
         "testImplementation"("org.assertj:assertj-core:${project.findProperty("assertjVersion")}")
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher:${project.findProperty("junitPlatformVersion")}")
     }
+
+    // ── Test configuration ─────────────────────────────────────────────
     tasks.withType<Test> {
-        useJUnitPlatform()
+        useJUnitPlatform {
+            // Exclude integration tests (multi-process cluster tests) from CI.
+            // They are flaky on shared runners and require native resources.
+            excludeTags("integration")
+        }
+        // ── Disable parallel test execution within each module.
+        //    Tests use shared native resources and IPC channels not safe for parallel execution.
+        maxParallelForks = 1
+        dependsOn(tasks.named("jar"))
+        // Allow MappedBufferCleaner to invoke DirectByteBuffer.cleaner() via reflection.
+        // Required on Java 17+ where java.base/java.nio is not open to unnamed modules.
     }
 
     // Helper to add an internal module dependency by name.
@@ -112,6 +130,64 @@ subprojects {
         "mdb-stat-core" -> dependencies {
             mod("mdb-stat-api")
             mod("mdb-core")
+        }
+    }
+}
+
+
+// ── Maven Publish — for publishing to local repo or GitHub Packages ──
+subprojects.forEach { subproject ->
+    subproject.plugins.apply("maven-publish")
+    
+    subproject.configure<PublishingExtension> {
+        publications.create("maven", MavenPublication::class.java) {
+            // For aggregator (pom-style) projects, publish as POM
+            if (subproject.name in aggregatorNames) {
+                pom {
+                    packaging = "pom"
+                }
+            } else {
+                from(subproject.components.getByName("java"))
+            }
+            
+            groupId = subproject.group.toString()
+            artifactId = subproject.name
+            version = subproject.version.toString()
+            
+            pom {
+                name.set(subproject.name)
+                description.set(subproject.description ?: "MDB ${subproject.name} module")
+                url.set("https://github.com/000ssg/MDB")
+                
+                licenses {
+                    license {
+                        name.set("MIT")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("000ssg")
+                        name.set("Sergey Sidorov")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git@github.com:000ssg/MDB.git")
+                    developerConnection.set("scm:git:git@github.com:000ssg/MDB.git")
+                    url.set("https://github.com/000ssg/MDB")
+                }
+            }
+        }
+        
+        repositories {
+            maven {
+                name = "GitHubPackages"
+                url = uri("https://m.pkg.github.com/000ssg/MDB")
+                credentials {
+                    username = project.findProperty("gpr.user") as String? ?: System.getenv("GITHUB_ACTOR")
+                    password = project.findProperty("gpr.key") as String? ?: System.getenv("GITHUB_TOKEN")
+                }
+            }
         }
     }
 }

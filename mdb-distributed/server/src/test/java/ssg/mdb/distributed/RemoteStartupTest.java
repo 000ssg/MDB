@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Remote startup order tests.
  */
+@Tag("integration")
 class RemoteStartupTest {
 
     @TempDir Path masterDir;
