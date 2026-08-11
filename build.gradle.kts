@@ -3,7 +3,7 @@ import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 
-val aggregatorNames = setOf("mdb-distributed", "sql", "mdb-stat")
+val aggregatorNames = setOf("mdb-distributed", "mdb-sql", "mdb-stat")
 
 subprojects {
     // Set group and version for all subprojects (including pom-style aggregators)

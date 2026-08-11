@@ -15,7 +15,8 @@ include(
 
 // Aggregator projects (Maven pom-style, no Java sources)
 include(":mdb-distributed")
-include(":sql")
+include("mdb-sql")
+project(":mdb-sql").projectDir = file("sql")
 include(":mdb-stat")
 
 // Nested sub-modules — give each a unique project name matching Maven artifactId
