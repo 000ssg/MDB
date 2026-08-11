@@ -6,7 +6,7 @@
 [![C++](https://img.shields.io/badge/C++-20-purple.svg)]()
 [![CMake](https://img.shields.io/badge/CMake-3.20+-lightgrey.svg)]()
 [![Tests](https://img.shields.io/badge/Java_tests-39-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.1.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.2.0-SNAPSHOT-blue.svg)]()
 [![C++ Tests](https://img.shields.io/badge/C++_tests-20-brightgreen.svg)]()
 
 Column-store database engine where Java owns the logical database structure and C++ handles
@@ -351,6 +351,7 @@ Both server implementations (C++ `mdb-server` and Java `mdb-server-java`) expose
 - [Data Flow](doc/DATA_FLOW.md) — per-mode sequence diagrams for all 4 combinations
 - [Requirements](doc/REQUIREMENTS.md) — design decisions and requirement tracking
 - [CLAUDE.md](CLAUDE.md) — development guide
+- [Release Procedure](doc/RELEASE_PROCEDURE.md) — step-by-step guide for releasing new versions
 
 ### Module Documentation
 
