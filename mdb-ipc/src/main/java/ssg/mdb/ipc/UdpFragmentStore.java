@@ -36,6 +36,7 @@ public class UdpFragmentStore implements FragmentStore {
     public static final int MAX_PAYLOAD = 60_000;
 
     private static final int TIMEOUT_MS = 5_000;
+    private static final int MAX_RETRIES = 3;
     private static final int BUF_SIZE = SocketProtocol.HEADER_SIZE + MAX_PAYLOAD + 64;
 
     private final DatagramSocket socket;
@@ -65,11 +66,9 @@ public class UdpFragmentStore implements FragmentStore {
             ByteArrayOutputStream bos = new ByteArrayOutputStream(SocketProtocol.HEADER_SIZE + data.length);
             SocketProtocol.writeSaveRequest(bos, fragment.id(), data, config.algorithm().ordinal());
             byte[] dgram = bos.toByteArray();
-            socket.send(new DatagramPacket(dgram, dgram.length, serverAddr, serverPort));
             byte[] respBuf = new byte[SocketProtocol.HEADER_SIZE];
-            DatagramPacket resp = new DatagramPacket(respBuf, respBuf.length);
-            socket.receive(resp);
-            ByteBuffer buf = ByteBuffer.wrap(respBuf).order(ByteOrder.LITTLE_ENDIAN);
+            sendAndReceive(socket, dgram, respBuf, respBuf.length);
+            ByteBuffer buf = ByteBuffer.wrap(respBuf, 0, respBuf.length).order(ByteOrder.LITTLE_ENDIAN);
             SocketProtocol.checkStatus(buf);
         } catch (IOException e) {
             throw new MdbStorageException("UDP save failed: " + e.getMessage(), e);
@@ -82,11 +81,9 @@ public class UdpFragmentStore implements FragmentStore {
             ByteArrayOutputStream bos = new ByteArrayOutputStream(SocketProtocol.HEADER_SIZE);
             SocketProtocol.writeLoadRequest(bos, id, config.algorithm().ordinal());
             byte[] dgram = bos.toByteArray();
-            socket.send(new DatagramPacket(dgram, dgram.length, serverAddr, serverPort));
             byte[] respBuf = new byte[BUF_SIZE];
-            DatagramPacket resp = new DatagramPacket(respBuf, respBuf.length);
-            socket.receive(resp);
-            ByteBuffer buf = ByteBuffer.wrap(respBuf, 0, resp.getLength()).order(ByteOrder.LITTLE_ENDIAN);
+            int respLen = sendAndReceive(socket, dgram, respBuf, respBuf.length);
+            ByteBuffer buf = ByteBuffer.wrap(respBuf, 0, respLen).order(ByteOrder.LITTLE_ENDIAN);
             SocketProtocol.checkStatus(buf);
             long size = buf.getLong(ShmemLayout.SLOT_DATA_SIZE);
             if (size <= 0) return null;
@@ -105,9 +102,8 @@ public class UdpFragmentStore implements FragmentStore {
             ByteArrayOutputStream bos = new ByteArrayOutputStream(SocketProtocol.HEADER_SIZE);
             SocketProtocol.writeDeleteRequest(bos, id);
             byte[] dgram = bos.toByteArray();
-            socket.send(new DatagramPacket(dgram, dgram.length, serverAddr, serverPort));
             byte[] respBuf = new byte[SocketProtocol.HEADER_SIZE];
-            socket.receive(new DatagramPacket(respBuf, respBuf.length));
+            sendAndReceive(socket, dgram, respBuf, respBuf.length);
             SocketProtocol.checkStatus(ByteBuffer.wrap(respBuf).order(ByteOrder.LITTLE_ENDIAN));
         } catch (IOException e) {
             throw new MdbStorageException("UDP delete failed: " + e.getMessage(), e);
@@ -120,15 +116,39 @@ public class UdpFragmentStore implements FragmentStore {
             ByteArrayOutputStream bos = new ByteArrayOutputStream(SocketProtocol.HEADER_SIZE);
             SocketProtocol.writeExistsRequest(bos, id);
             byte[] dgram = bos.toByteArray();
-            socket.send(new DatagramPacket(dgram, dgram.length, serverAddr, serverPort));
             byte[] respBuf = new byte[SocketProtocol.HEADER_SIZE];
-            socket.receive(new DatagramPacket(respBuf, respBuf.length));
+            sendAndReceive(socket, dgram, respBuf, respBuf.length);
             ByteBuffer buf = ByteBuffer.wrap(respBuf).order(ByteOrder.LITTLE_ENDIAN);
             SocketProtocol.checkStatus(buf);
             return buf.get(ShmemLayout.SLOT_RESULT_BOOL) != 0;
         } catch (IOException e) {
             throw new MdbStorageException("UDP exists failed: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Send a UDP datagram and wait for the response, retrying on timeout up to
+     * {@value #MAX_RETRIES} times. UDP is inherently unreliable — packets may be
+     * lost on congested or slow loopback interfaces, especially on CI runners.
+     *
+     * @return the actual number of bytes received in the response buffer
+     */
+    private int sendAndReceive(DatagramSocket sock, byte[] request, byte[] respBuf, int respLen)
+            throws IOException {
+        IOException lastException = null;
+        for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+            try {
+                DatagramPacket reqPkt = new DatagramPacket(request, request.length, serverAddr, serverPort);
+                sock.send(reqPkt);
+                DatagramPacket respPkt = new DatagramPacket(respBuf, respLen);
+                sock.receive(respPkt);
+                return respPkt.getLength();
+            } catch (SocketTimeoutException e) {
+                lastException = e;
+                // Retry — the datagram or response was likely lost
+            }
+        }
+        throw lastException;
     }
 
     /**
