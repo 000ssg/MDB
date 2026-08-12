@@ -1,6 +1,6 @@
 # mdb-ipc — Two-Process Shared Memory IPC Client
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Connects Java fragment operations to a separate `mdb-server` C++ process via a shared memory
 command slot protocol.

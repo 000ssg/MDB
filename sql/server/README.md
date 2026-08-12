@@ -1,6 +1,6 @@
 # sql/server — SQL Bridge Server Utilities
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Server-side utilities for the SQL bridge: schema change notifications and row ID encoding.
 Depends on `mdb-server-java` and `sql/core`.

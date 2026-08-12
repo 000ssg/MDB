@@ -1,6 +1,6 @@
 # mdb-api — Core Interfaces and Value Types
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Zero-dependency module defining all public contracts for the MDB system.
 

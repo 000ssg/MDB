@@ -1,6 +1,6 @@
 # sql/api — SQL Engine Bridge Contracts
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Zero-implementation module defining all public contracts for the SQL engine bridge.
 Depends only on `mdb-api`. Provides row-oriented abstractions over MDB's column-store internals.

@@ -2,12 +2,12 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)]()
 [![Maven](https://img.shields.io/badge/Maven-3.9+-blue.svg)]()
-[![Gradle](https://img.shields.io/badge/Gradle-9.6-green.svg)]()
+[![Gradle](https://img.shields.io/badge/Gradle-9.6.1-green.svg)]()
 [![C++](https://img.shields.io/badge/C++-20-purple.svg)]()
 [![CMake](https://img.shields.io/badge/CMake-3.20+-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Java_tests-39-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Java_tests-69-brightgreen.svg)]()
 [![Version](https://img.shields.io/badge/Version-0.2.0-SNAPSHOT-blue.svg)]()
-[![C++ Tests](https://img.shields.io/badge/C++_tests-20-brightgreen.svg)]()
+[![C++ Tests](https://img.shields.io/badge/C++_tests-58-brightgreen.svg)]()
 
 Column-store database engine where Java owns the logical database structure and C++ handles
 fragment persistence — connected either in-process via JNI or across processes via shared memory.
