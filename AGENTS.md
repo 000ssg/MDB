@@ -160,7 +160,7 @@ with a raw address from `DirectBuffer.address()` is **not recommended** — it c
 ### Running the Java Server
 
 ```bash
-java -jar mdb-server-java/target/mdb-server-java-0.1.0-SNAPSHOT.jar \
+java -jar mdb-server-java/target/mdb-server-java-0.1.0.jar \
     --shmem /tmp/mdb_shmem \
     --base /data/mdb \
     --tcp-port 9999

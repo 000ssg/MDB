@@ -5,12 +5,12 @@
 | Item | Value |
 |------|-------|
 | Start date | 2026-06-16 |
-| Java version | 21 |
+| Java version | 25 |
 | Build systems | Maven + Gradle (dual) |
 | C++ standard | C++20 |
-| Java modules | 6 |
-| Java tests | 24 |
-| C++ tests | 10 |
+| Java modules | 16 |
+| Java tests | 69 |
+| C++ tests | 58 |
 
 ## Table of Contents
 - [Initial Implementation](#commit-initial---initial-implementation-2026-06-16)

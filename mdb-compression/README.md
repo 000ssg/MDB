@@ -1,6 +1,6 @@
 # mdb-compression — Java-Side Compression Codecs
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Provides LZ4, Snappy, and ZSTD `CompressionCodec` implementations for use in `CLIENT_SIDE`
 compression mode where Java compresses fragment data before passing it to C++.

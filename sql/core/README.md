@@ -1,6 +1,6 @@
 # sql/core — SQL Engine Bridge Implementation
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Implements the `sql/api` interfaces using MDB's `FragmentStore`, `TableDescriptorStore`,
 and `ColumnValueEncoder`. Handles DECIMAL encoding, row-ID decomposition, schema enumeration,

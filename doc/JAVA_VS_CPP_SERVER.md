@@ -121,7 +121,7 @@ The Java server's cache is more effective for multi-client scenarios because the
 
 ```bash
 java --add-opens java.base/java.nio=ALL-UNNAMED \
-     -jar mdb-server-java-0.1.0-SNAPSHOT.jar \
+     -jar mdb-server-java-0.1.0.jar \
      --shmem /tmp/mdb_shmem \
      --base /data/mdb \
      --slots 16 \

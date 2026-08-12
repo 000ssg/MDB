@@ -10,7 +10,7 @@ Optimistic-concurrency transaction management with partial fragment composition 
 <dependency>
     <groupId>ssg</groupId>
     <artifactId>mdb-tx</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 

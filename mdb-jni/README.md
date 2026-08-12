@@ -1,6 +1,6 @@
 # mdb-jni — JNI In-Process C++ Bridge
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Connects Java fragment operations to C++ via JNI. The C++ code runs in the same JVM process.
 

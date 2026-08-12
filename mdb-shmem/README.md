@@ -1,6 +1,6 @@
 # mdb-shmem — Shared Memory Protocol Codec
 
-[![Java](https://img.shields.io/badge/Java-21+-orange.svg)]()
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Defines the binary layout of the shared memory segment and provides a `ByteBuffer`-based
 encoder/decoder for command slots. No OS-level shared memory operations — those are handled
