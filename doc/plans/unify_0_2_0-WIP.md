@@ -86,7 +86,16 @@ Baseline table (measured 2026-12-31, JDK 25, JaCoCo 0.8.14 — full ledger: doc/
 - [x] root AGENTS.md gains the CI Behavior section (label policy + real-gate policy)
 - [x] commit + REQUIREMENTS entry
 
-### Phase 6 — Final verification
-- [ ] checklist (both builds green, gate passes, docs verified per DOCUMENTATION_PRINCIPLES §6)
-- [ ] PROGRESS.md closed-out summary
-- [ ] WIP.md frozen
+### Phase 6 — Final verification (closed 2026-12-31)
+- [x] checklist (both builds green, gate passes, docs verified per DOCUMENTATION_PRINCIPLES §6):
+  - `mvn clean test` — BUILD SUCCESS, 417 run / 57 skipped / 0 failures
+  - `./gradlew clean test --rerun-tasks -PenableCoverage=true jacocoTestReport jacocoCoverageGate` — BUILD SUCCESS, 417 run / 57 skipped / 0 failures (identical set); coverage-gate PASS (11 in-scope, aggregate 52.7 % ≥ 50 %)
+  - structural doc check across all 19 leaves + 3 aggregators: README/AGENTS/CLAUDE-symlink/pom/build.gradle.kts + doc tiers (aggregators own nested doc/), Tests badges, compliance homes, no dates in current-state docs — ALL PASSED (the one gap found, `native/doc/REQUIREMENTS.md`, was seeded in this phase)
+- [x] PROGRESS.md closed-out summary
+- [x] WIP.md frozen
+
+---
+
+**WIP FROZEN 2026-12-31.** All phases closed. History lives in
+`doc/REQUIREMENTS.md`; the coverage ledger continues in
+`doc/plans/coverage/WIP_COVERAGE.md` (append-only, floor ratchets).

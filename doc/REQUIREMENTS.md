@@ -482,3 +482,32 @@ effort: doc/plans/unify_0_2_0-WIP.md).
 - All three workflow files parse as valid YAML (jobs: ci.yml =
   build/build-macos/build-windows/coverage-gate; publish-hotfix.yml =
   publish; release.yml = release).
+
+---
+
+## Commit: unify_0_2_0 — Phase 6 (final verification + docs sync) (2026-12-31)
+
+### Final verification (both build systems, fresh runs)
+- `mvn clean test` — BUILD SUCCESS: 417 run / 57 skipped / 0 failures.
+- `./gradlew clean test --rerun-tasks -PenableCoverage=true
+  jacocoTestReport jacocoCoverageGate` — BUILD SUCCESS: 417 run / 57 skipped
+  / 0 failures (identical test set to Maven); `coverage-gate: PASS`
+  (11 in-scope modules all ≥ floor; AGGREGATE 52.7 % ≥ 50 % floor;
+  tag-gated-only / contract-only / demo modules skipped with log lines).
+- Structural doc check across all 19 leaf modules + 3 aggregators
+  (README + Tests badge, AGENTS.md, CLAUDE.md symlink → AGENTS.md,
+  pom.xml + build.gradle.kts, doc/ARCHITECTURE.md + doc/REQUIREMENTS.md;
+  aggregators own the nested sub-modules' doc/ tier; COMPLIANCE homes in
+  mdb-shmem / mdb-server-java / mdb-distributed + root index; no dates or
+  "as of" in current-state docs) — ALL PASSED.
+
+### Docs sync
+- `native/doc/REQUIREMENTS.md` seeded — the one gap found by the structural
+  check (the C++ leaf's doc tier is now complete; Phase 1 had added
+  AGENTS/CLAUDE/ARCHITECTURE).
+- `PROGRESS.md` closed out (CLOSURE section, verified key facts);
+  `doc/plans/unify_0_2_0-WIP.md` frozen.
+
+### Closure
+Branch `unify_0_2_0` complete: 6 commits (Phase 1 → Phase 6). Do NOT push —
+push is owner-authorized only.
