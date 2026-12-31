@@ -68,6 +68,17 @@ subprojects {
         listOf("mdb.integration", "mdb.benchmark", "mdb.native.path", "mdb.server.path").forEach { prop ->
             project.findProperty(prop)?.toString()?.let { systemProperty(prop, it) }
         }
+        // CI build-once design (lego-flow D-33/D-34, hardened): a Test
+        // task's results are never stored in OR restored from the build
+        // cache — every job (per-platform, coverage gate) runs the suite
+        // live. lego-flow leaves Test tasks cacheable, so a warm-cache
+        // run restores most results FROM-CACHE instead of running them
+        // (its own 2026-12-04 CI note: "a normal cache-warm run restores
+        // most test results FROM-CACHE"); this closes that gap by
+        // construction. Compile outputs still restore FROM-CACHE from the
+        // build-once job. Local UP-TO-DATE (no-clean) behavior is
+        // unchanged.
+        outputs.cacheIf { false }
     }
 
     // Helper to add an internal module dependency by name.
@@ -187,7 +198,54 @@ if (enableCoverage) {
                 }
             )
         }
+        // CI warm-cache priming: the agent jar is resolved lazily at test
+        // EXECUTION — build-once never runs tests, so resolve it here or
+        // the first test-running job would download it on the Maven
+        // Central 429 surface.
+        subproject.tasks.register("primeJacocoAgent") {
+            group = "build"
+            description = "Resolve (download) this module's JaCoCo agent jar — CI warm-cache priming"
+            val cfg = subproject.configurations.named("jacocoAgent")
+            inputs.files(cfg)
+            doLast {
+                logger.lifecycle("primeJacocoAgent: ${subproject.path} -> ${cfg.get().files.size} artifact(s)")
+            }
+        }
     }
+    tasks.register("primeJacocoAgent") {
+        group = "build"
+        description = "Resolve every module's JaCoCo agent jar — CI warm-cache priming"
+        dependsOn(subprojects.filter { it.name !in aggregatorNames }.map { it.tasks.named("primeJacocoAgent") })
+    }
+}
+
+// ── CI warm-cache priming: download every test-RUNTIME dependency ─────
+// `classes testClasses` resolves only the COMPILE classpaths. The
+// testRuntimeOnly dependencies (junit-platform-launcher) are not pulled
+// by any compile task — the first job that RUNS tests would download
+// them, in parallel across jobs, on the Maven Central HTTP 429 surface
+// (lego-flow run 130410383915: the ssh-tests job 429'd three times on
+// junit-platform-launcher while the warm cache held everything else).
+// The build-once job runs the root resolveTestRuntime aggregator
+// (serialized — a parallel multi-module resolve burst trips the limit)
+// so the warm cache holds every test-time artifact before any test job
+// starts.
+subprojects {
+    if (name in aggregatorNames) return@subprojects
+    tasks.register("resolveTestRuntime") {
+        group = "build"
+        description = "Resolve (download) this module's test runtime classpath — CI warm-cache priming"
+        val cfg = configurations.named("testRuntimeClasspath")
+        inputs.files(cfg)
+        doLast {
+            logger.lifecycle("resolveTestRuntime: ${project.path} -> ${cfg.get().files.size} artifact(s)")
+        }
+    }
+}
+tasks.register("resolveTestRuntime") {
+    group = "build"
+    description = "Resolve every module's test runtime classpath — CI warm-cache priming"
+    dependsOn(subprojects.filter { it.name !in aggregatorNames }.map { it.tasks.named("resolveTestRuntime") })
 }
 
 // Per-module LINE coverage floors. 80 % default; modules below 80 % in the

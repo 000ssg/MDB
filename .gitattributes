@@ -1,0 +1,18 @@
+# Line endings — force LF at checkout on every platform.
+#
+# Without this, a Windows machine whose git defaults to CRLF checkouts
+# (core.autocrlf=true) materializes every text file with CRLF, which:
+#   1. changes the CI warm-cache key — hashFiles('**/*.gradle.kts', ...)
+#      over CRLF bytes produces a different sha (lego-flow run
+#      130410383915: windows key d22297f0... vs 1c71b822... on every
+#      other runner) → the shared warm cache never restores on Windows;
+#   2. changes the Gradle build-cache inputs (source file bytes differ
+#      per platform) → Windows recompiled every task instead of
+#      restoring FROM-CACHE from the build-once job (lego-flow: 247/247
+#      tasks re-executed).
+# `eol=lf` in .gitattributes overrides core.autocrlf at checkout time.
+* text=auto eol=lf
+
+# Batch scripts need CRLF on Windows — gradlew.bat with LF breaks the
+# Windows launcher.
+*.bat text eol=crlf

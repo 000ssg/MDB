@@ -511,3 +511,86 @@ effort: doc/plans/unify_0_2_0-WIP.md).
 ### Closure
 Branch `unify_0_2_0` complete: 6 commits (Phase 1 → Phase 6). Do NOT push —
 push is owner-authorized only.
+
+## Commit: CI: build-once pipeline (warm-cache priming, test-only jobs, LF pin) (2026-12-31)
+
+### Change
+- GLOBAL: `.github/workflows/ci.yml` re-shaped to the lego-flow
+  build-once pattern (D-33/D-34), hardened per project (Test tasks are
+  never cached):
+  - NEW `build` job (ubuntu-24.04, always on) — the ONLY Maven Central
+    client for the run: ONE dependency download + ONE full compile,
+    priming the shared OS-agnostic warm cache (`modules-2`,
+    `build-cache-1`, `wrapper`; the key includes the root build files —
+    `**/` alone does not match root-level `build.gradle.kts`). It then
+    resolves the two configurations `classes`/`testClasses` do not
+    touch: `primeJacocoAgent` (the JaCoCo agent jar — registered only
+    with `-PenableCoverage=true`, the standard plugin's attach mode, so
+    the compile invocation carries the flag) and `resolveTestRuntime`
+    (every module's test-runtime classpath — testRuntimeOnly deps are
+    not pulled by any compile task), the resolve phase serialized
+    (`--max-workers=1`) — a parallel multi-module resolve burst is what
+    trips the rate limit. 429 retry with exponential backoff (5 attempts
+    at ~0/1.5/4.5/10.5/22.5 min inside the 40-min deadline; retry only
+    on the rate-limit signature, incl. the version-range resolution
+    transient that 429s without a 429 in the log; non-429 failures fail
+    immediately — a real compile error is never retried).
+  - `build`/`build-macos`/`build-windows` (the old Build & Test jobs,
+    each compiling + downloading per platform) → `test`/`test-macos`/
+    `test-windows`: TEST ONLY, `needs: [build]` — compile outputs restore
+    FROM-CACHE, zero downloads. Test tasks are never stored in or
+    restored from the build cache (`outputs.cacheIf { false }` in
+    build.gradle.kts), so every job runs the suite live — `clean` and
+    `--rerun-tasks` dropped from every command (windows:
+    `.\gradlew.bat test --parallel --no-daemon`).
+  - `coverage-gate`: `needs: [build]`; command is now
+    `./gradlew test -PenableCoverage=true jacocoTestReport
+    jacocoCoverageGate` (no `clean`/`--rerun-tasks` — the agent always
+    runs, the exec files are always written).
+  - Caching: the per-job `${{ runner.os }}-gradle-caches-…` cache
+    (cache@v4, OS-specific key, `~/.gradle/caches`) and the setup-java
+    `cache: gradle` are replaced by the ONE shared warm cache step
+    (OS-agnostic key `mdb-gradle-warm-v1-…` with the restore-keys prefix
+    fallback); action bumps cache@v4→v5, upload-artifact@v5→v6.
+- `build.gradle.kts`: `outputs.cacheIf { false }` on every Test task —
+  results are never stored in OR restored from the build cache, so every
+  job (per-platform, coverage gate) runs the suite live. lego-flow
+  leaves Test tasks cacheable, so a warm-cache run restores most test
+  results FROM-CACHE instead of running them (its own 2026-12-04 CI
+  note); this closes that gap by construction. Compile outputs still
+  restore FROM-CACHE; local UP-TO-DATE (no-clean) behavior is unchanged.
+  NEW priming tasks: `primeJacocoAgent` (per-module + root aggregate,
+  inside the `if (enableCoverage)` block — the standard plugin's
+  agent configuration only exists in attach mode) and `resolveTestRuntime`
+  (per-module + root aggregate, aggregators `mdb-distributed`/
+  `mdb-sql`/`mdb-stat` excluded via `aggregatorNames`).
+- `gradle.properties`: `org.gradle.caching=true` — the local build cache
+  was OFF, so compile outputs could not restore FROM-CACHE across jobs
+  at all; the warm cache's build-cache-1 path was inert without it.
+- NEW `.gitattributes`: `* text=auto eol=lf` (+ `*.bat eol=crlf`) — a
+  CRLF checkout (a Windows git with core.autocrlf=true) changes the
+  warm-cache key (hashFiles over the checkout bytes) AND every
+  build-cache input hash, so the shared warm cache never restores on
+  Windows and every task re-executes (lego-flow run 130410383915: 247/247
+  tasks re-ran on the windows agent).
+- Root AGENTS.md: CI Behavior (build-once / test-per-platform policy, LF
+  pin) + Final Verification Protocol (`--rerun-tasks` no longer needed
+  locally — `clean` gives the fresh state). doc/RELEASE_PROCEDURE.md
+  pre-release checklist aligned to `./gradlew clean test`.
+
+### Verification
+- Every ci.yml command smoke-tested locally 2026-12-31:
+  `classes testClasses primeJacocoAgent -PenableCoverage=true`
+  (compiles all modules; every non-aggregator module resolves 1 agent
+  artifact), `resolveTestRuntime --max-workers=1` (all non-aggregator
+  modules resolve their test-runtime classpath), `clean test` =
+  417 / 0 / 0 (fresh XMLs), `test -PenableCoverage=true jacocoTestReport
+  jacocoCoverageGate` = PASS (11 in-scope modules all ≥ floor;
+  AGGREGATE 52.7 % ≥ 50 % floor; contract-only `mdb-distributed-api` /
+  `mdb-sql-api` / `mdb-stat-api` and tag-gated `mdb-distributed-server` /
+  `mdb-ipc` / `mdb-jni` skipped with log lines), no-clean `test` twice =
+  64/64 up-to-date on the second run (local dev speed preserved);
+  `mvn clean test` = BUILD SUCCESS, 417 run / 57 skipped / 0 failures
+  (skips = the same gated set — dual-reactor parity).
+- ci.yml parses as valid YAML; jobs: build, test, test-macos,
+  test-windows, coverage-gate.
