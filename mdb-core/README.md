@@ -1,11 +1,16 @@
 # mdb-core — Logical Database Structure Manager
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 27](https://img.shields.io/badge/tests-27-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 [![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Manages the in-memory logical database structure: namespaces, tables, columns, snapshots,
 and fragment metadata. Delegates all I/O to an injected `FragmentStore`.
 
-> See [CODE_OVERVIEW.md](doc/CODE_OVERVIEW.md) for goals, component rationale, and known issues.
+> See [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) for component rationale and design decisions.
 
 ## Key Classes
 

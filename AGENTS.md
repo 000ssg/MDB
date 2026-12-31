@@ -72,7 +72,7 @@ in the 20-29 range.
 | Java `JavaMdbServer`   | TCP + UDP + Shmem   | 0-16     | Returns 99 for 20-29                       |
 | Java `RemoteNodeAcceptor`| TCP `coordPort`   | 20-29    | Full 2PC, peer stream broadcast            |
 
-See `docs/DISTRIBUTED.md` for the full command reference (20-29) and protocol flow diagrams.
+See [doc/DISTRIBUTED.md](doc/DISTRIBUTED.md) for the full command reference (20-29) and protocol flow diagrams.
 
 ## Partial Fragments
 
@@ -85,7 +85,7 @@ row-index array to map each partial entry back to its position in the full fragm
 - **Merge**: `FileFragmentStore.mergePartialIntoFull()` applies partial entries at the correct row offsets and writes a full `.sfrag`. Partial files are never persisted permanently.
 - **Wire**: transmitted in the binary delta payload where normal fragment bytes would appear; receivers detect the `PFRAG_MAGIC` header and invoke the merge path.
 
-See `docs/FRAGMENT_FORMAT.md` — Partial fragments section for the full binary layout.
+See [doc/FRAGMENT_FORMAT.md](doc/FRAGMENT_FORMAT.md) — Partial fragments section for the full binary layout.
 
 ## C++ Build
 
@@ -173,6 +173,76 @@ No `--add-opens` flags are required. The server uses `MappedByteBuffer` via stan
 - `DatabaseImpl` creates snapshots by copying `FragmentRegistry` entries; actual data copying (if needed) is the caller's responsibility.
 - C++ code uses C++20 `std::filesystem` for all path operations.
 - Integration test classes are annotated `@EnabledIfSystemProperty(named="mdb.integration", matches="true")` — they never run in CI without explicit opt-in.
+
+---
+
+## Requirements Documentation
+
+All requirements, design decisions, and their evolution MUST be tracked in the
+requirements documents (append-only, commit-based).
+
+**Ownership rule**:
+- A change to a submodule MUST update THAT submodule's `doc/REQUIREMENTS.md`. A commit touching several submodules adds an entry to EACH affected submodule's `doc/REQUIREMENTS.md`, scoped to that module's own changes.
+- Aggregator modules (`sql`, `mdb-stat`, `mdb-distributed`) own the `doc/` tier for their nested sub-modules — a change in `sql/core` is recorded in `sql/doc/REQUIREMENTS.md`.
+- The top `doc/REQUIREMENTS.md` entry for a commit keeps only the summary plus REFERENCES to the submodule entries (module path + one line each) — and carries detailed information only when the change is GLOBAL (build system, CI pipeline, cross-module behavior, new modules).
+- Current-state docs (README / ARCHITECTURE / COMPLIANCE) describe the CURRENT state only — no dates, no "as of", no branch references, no "moved from X", no run-by-run narrative. History lives in git history and in the REQUIREMENTS.md documents.
+
+## Standard Module Structure
+
+```
+module/
+  README.md                 — Overview, features, quick-start, dependency badges (Tests shield = home of the test count)
+  AGENTS.md                 — Module-specific conventions (references root AGENTS.md)
+  CLAUDE.md                 — Symlink: CLAUDE.md -> AGENTS.md
+  pom.xml                   — Maven POM
+  build.gradle.kts          — Gradle build
+  doc/
+    ARCHITECTURE.md         — Module purpose, Mermaid diagrams, design decisions
+    COMPLIANCE.md           — Spec compliance matrix (where the module implements a spec)
+    REQUIREMENTS.md         — Historical requirements tracking (append-only)
+  src/main/java/
+  src/test/java/
+```
+
+Every leaf module MUST have all files. New modules without these are **non-compliant** — the complete rule set (tiers, ownership, formatting, new-module checklist, verification discipline) is [doc/DOCUMENTATION_PRINCIPLES.md](doc/DOCUMENTATION_PRINCIPLES.md).
+
+### Documentation Scoping (what each doc may hold)
+
+- **AGENTS.md / CLAUDE.md** — strategic + important tactical only: module purpose, key interfaces, package breakdown, module-specific conventions/invariants, test *patterns*, 1–2 line tactical implications of recent fixes (with a pointer to ARCHITECTURE.md). **Never**: test counts (total or per-suite), CI run IDs / per-run narratives, dates, "as of", branch references, iteration stories.
+- **README.md** — current overall info that MAY depend on commit: overview, features, quick-start, badges. The `Tests` shield is the home of the test count — update it when the count changes.
+- **doc/ARCHITECTURE.md** — design decisions + distilled rationale (mechanism + invariant). No run-by-run narrative, no dates.
+- **doc/REQUIREMENTS.md** — append-only history: per-commit entries, CI run numbers, iteration sequences, the "why it took N iterations" record.
+
+### Documentation Format Rules
+- **README.md**: Must include shields (Java, Maven, License, Tests, Version). Mermaid or text diagrams only — no ASCII art.
+- **doc/ARCHITECTURE.md**: Mermaid diagrams (graph TD, LR, sequenceDiagram) — no ASCII art
+- **doc/COMPLIANCE.md**: spec sections → status → test ref
+- **doc/REQUIREMENTS.md**: Commit-based entries (append-only, historical)
+- **AGENTS.md**: References root AGENTS.md with a relative link; carries no volatile per-commit info (see Documentation Scoping)
+
+## Build System Consistency
+
+**CRITICAL**: Two independent build systems (Maven and Gradle) with different module resolution strategies.
+
+### Key Differences
+1. **Maven root POM declares all top-level modules** (aggregators `sql`, `mdb-stat`, `mdb-distributed` declare their nested children in their own POMs); inter-module deps' versions are centralized in the root `dependencyManagement` block (child POMs declare `ssg` deps version-less). Adding a new inter-module dependency requires a matching `dependencyManagement` entry — a version-less dep with no entry makes the entire reactor fail to load.
+2. **Gradle uses settings.gradle.kts** — fully declares all projects (nested sub-modules get explicit `project(":name").projectDir = file(dir)` mappings); inter-module deps are `project(...)` references.
+3. **Dependency groupId is `ssg`** — never `ssg.mdb`.
+4. Every module present in one reactor MUST be present in the other (the `mdb-demos` demo module included).
+5. Aggregator projects (`mdb-distributed`, `mdb-sql` → `sql/` dir, `mdb-stat`) have no Java sources — Gradle skips the `java-library` plugin for them, Maven publishes them as POM packaging.
+
+### Pre-Approved Build Commands
+```bash
+mvn install -DskipTests
+./gradlew test
+```
+
+### Verification Checklist
+- [ ] `mvn compile -DskipTests` succeeds
+- [ ] `./gradlew test` succeeds
+- [ ] No module references a non-`ssg` groupId for inter-module deps
+- [ ] All modules with tests declare JUnit + AssertJ test dependencies
+- [ ] Both reactors list the same module set
 
 ---
 

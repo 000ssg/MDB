@@ -248,3 +248,58 @@ This is not a runtime error. Suppress with JVM arg `--enable-native-access=ALL-U
 - Java new tests: 3 (TemporaryNamespaceTest ×2, TemporaryNamespaceDistributedTest ×1)
 - C++ new tests: 6 (DistributedServerTest ×4, TxManagerTempTest ×2)
 - All 35 C++ tests passing; all Java distributed tests passing
+
+
+---
+
+## Commit: unify_0_2_0 — Phase 1 (structure & docs) (2026-12-31)
+
+Bring the project to lego-flow master discipline (plan: doc/plans/unify_0_2_0-PLAN.md;
+effort: doc/plans/unify_0_2_0-WIP.md).
+
+### Changes
+- **docs/ → doc/ merge**: `docs/FRAGMENT_FORMAT.md` and `docs/samples/` moved into
+  `doc/`; `docs/CODE_OVERVIEW.md` merged into `doc/ARCHITECTURE.md` (project goals,
+  key design decisions table, known issues 1-6 — stale test-count table dropped, its
+  home is the README badges per D-3; the incomplete-BUILD_COST_REPORT finding recorded
+  here: sessions 13-16 carry `~TBD` token counts — fill from session logs or mark
+  "not available"); `docs/DISTRIBUTED.md` unified with the old `doc/DISTRIBUTED.md`
+  (comprehensive protocol reference + cluster-startup usage + C++ master v1 limitations).
+- **Root docs**: `doc/DOCUMENTATION_PRINCIPLES.md` (cloned, MDB appendix);
+  `PROGRESS.md` (live status); root `AGENTS.md` extended (Requirements Documentation,
+  Standard Module Structure, Documentation Scoping, Build System Consistency);
+  root `doc/COMPLIANCE.md` is now an index — the server-variant matrix moved to
+  `mdb-server-java/doc/COMPLIANCE.md` (drop its run-narrative placeholders and change
+  history, which belong in this file: the matrix has been proven since the
+  ServerComplianceTest commit, C++ variants gated behind `mdb.integration`).
+- **Module tier** (13 top-level + 8 nested): `AGENTS.md` + `CLAUDE.md` symlink in
+  every module (native keeps its pair); `doc/REQUIREMENTS.md` seeded where missing;
+  README badge block (Java/Version/Tests/MIT) in all 18 leaf READMEs with seed
+  counts (Phase 4 refreshes from a fresh run); `sql/README.md` and
+  `mdb-demos/README.md` created; `mdb-demos/doc/ARCHITECTURE.md` created.
+- **CODE_OVERVIEW naming split resolved** (D-4): `mdb-cache` and `mdb-server-java`
+  renamed `doc/CODE_OVERVIEW.md` → `doc/ARCHITECTURE.md`; the six modules having both
+  (`mdb-api`, `mdb-core`, `mdb-tx`, `mdb-stat`, `mdb-distributed`, `sql`) merged the
+  unique CODE_OVERVIEW sections into `doc/ARCHITECTURE.md` (type catalogs, commit
+  steps, sub-module tables, data flows) and dropped the stale sections — the sql
+  rowBits-default (16) and DECIMAL "scaled long" descriptions contradicted the code
+  (verified: `RowIdEncoder` javadoc default 32; `ColumnValueEncoder` 3-segment
+  encoding) and were superseded by ARCHITECTURE §2/§6; the sql row-ID-stale-after-
+  vacuum ambiguity is recorded in root `doc/ARCHITECTURE.md` known issues (#7).
+- **Compliance**: `mdb-shmem/doc/COMPLIANCE.md` (segment/slot layout ↔
+  `native/include/shmem_layout.h`, guarded by `ShmemLayoutTest`),
+  `mdb-server-java/doc/COMPLIANCE.md` (server-variant matrix home),
+  `mdb-distributed/doc/COMPLIANCE.md` (commands 20-29 coverage incl. C++ master
+  limitations).
+- **Strays**: `settings.gradle.kotlin_error_check` removed (untracked build artifact),
+  stale `modules_list.txt` removed; `sql/doc/MDB_EXTENSION.{md,plan}` →
+  `sql/doc/plans/`.
+- **Doc fix**: root `AGENTS.md` key-interfaces row `DecimalEncoder (sql/core)` was
+  stale — no such class exists; the DECIMAL encoder is `ColumnValueEncoder` in
+  `mdb-api` (row replaced).
+
+### REFERENCES
+- Per-module seeds: `mdb-api`, `mdb-core`, `mdb-shmem`, `mdb-compression`, `mdb-jni`,
+  `mdb-ipc`, `mdb-tx`, `mdb-cache`, `mdb-server-java`, `mdb-demos` →
+  `<module>/doc/REQUIREMENTS.md` (module doc tier entry).
+

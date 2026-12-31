@@ -1,0 +1,74 @@
+# unify_0_2_0 — Working State
+
+**Single source of truth** for the effort planned in [unify_0_2_0-PLAN.md](unify_0_2_0-PLAN.md).
+Decisions and measurements land here first; module docs and
+`doc/REQUIREMENTS.md` are updated in the same commit as each phase.
+
+Status legend: ⬜ open · 🟦 in progress · ✅ done · ⛔ blocked
+
+## Decisions log
+
+| # | Date | Decision | Evidence |
+|---|------|----------|----------|
+| D-1 | 2026-12-30 | Interop: no new interop-tests module — the reference implementation (C++ master) is in-repo; in-module tag-gated integration tests (`mdb-jni`, `mdb-ipc`, `CppMasterInteropTest`) are the right shape. Document + formalize only. | PLAN.md §1; existing `@Tag("integration")` tests |
+| D-2 | 2026-12-30 | Coverage scope = Java modules only; `native/` (C++ GoogleTest), `mdb-demos`, and integration/benchmark-tagged tests are OUT of the Java coverage floor. | native builds via CMake outside both reactors |
+| D-3 | 2026-12-30 | Test-count home moves to README `Tests-N` shields (fresh run); the `doc/BUILD_COST_REPORT.md` table (198, stale — missing sql/stat/distributed) becomes history. | BUILD_COST_REPORT table vs current module set |
+| D-4 | 2026-12-30 | `CODE_OVERVIEW.md` → `doc/ARCHITECTURE.md` rename (content kept); modules already having `doc/ARCHITECTURE.md` keep it and gain a REQUIREMENTS seed. | per-module doc survey @ dc6f1e2 |
+| D-5 | 2026-12-30 | `publish-hotfix.yml` default branch → `release-v0.2.0-fix` (project is 0.2.0-SNAPSHOT). | pom.xml version |
+
+## Baseline (measured)
+
+| Metric | Value | Source |
+|--------|-------|--------|
+| Modules | 13 Maven top-level (21 Gradle projects incl. nested sql/stat/distributed + mdb-demos) | pom.xml, settings.gradle.kts @ dc6f1e2 |
+| Test count (documented) | 198 (STALE — missing sql/stat/distributed) | doc/BUILD_COST_REPORT.md |
+| Coverage floors | none (report-only gate) | ci.yml coverage-gate |
+| Version | 0.2.0-SNAPSHOT (pom + gradle.properties) | pom.xml, gradle.properties |
+| Deps | junit 5.11.4, assertj 3.26.3, jackson 2.17.2, lz4 1.8.0, snappy 1.1.10.7, zstd 1.5.6-8 | gradle.properties |
+
+## Phase checklists
+
+### Phase 1 — Structure & docs (closed 2026-12-31)
+- [x] clone `doc/DOCUMENTATION_PRINCIPLES.md` (from lego-flow/PEX, MDB appendix)
+- [x] `PROGRESS.md` (root, live status + key facts)
+- [x] root AGENTS.md extended (Requirements Documentation, Standard Module Structure + Documentation Scoping, Build System Consistency, verification checklist; Coverage Policy + CI policy sections land in Phases 3/5)
+- [x] per module (13 + 8 nested): `AGENTS.md` + `CLAUDE.md` symlink (native keeps its pair)
+- [x] per module: `doc/REQUIREMENTS.md` seeded (10 new); ARCHITECTURE merge: 2 renames (mdb-cache, mdb-server-java CODE_OVERVIEW → ARCHITECTURE), 6 content merges (api/core/tx/stat/distributed/sql — unique sections ported, stale sections dropped with facts preserved in root known-issues), 5 untouched; COMPLIANCE where spec applies: mdb-shmem (layout ↔ header), mdb-server-java (server-variant matrix moved from root), mdb-distributed (protocol 20-29); root doc/COMPLIANCE.md → index
+- [x] READMEs: `sql` + `mdb-demos` created; badge block (Java/Version/Tests/MIT) in all 18 leaf READMEs — seed counts, refreshed by fresh run in Phase 4 (D-3)
+- [x] merge `docs/` into `doc/`: FRAGMENT_FORMAT + samples moved; CODE_OVERVIEW merged into doc/ARCHITECTURE.md (goals/decisions/known-issues; stale test table dropped per D-3); DISTRIBUTED unified (comprehensive reference + usage); `settings.gradle.kotlin_error_check` removed (untracked stray), stale `modules_list.txt` removed; sql/doc/MDB_EXTENSION.{md,plan} → sql/doc/plans/
+- [x] commit + REQUIREMENTS entry
+
+### Phase 2 — Build & deps
+- [ ] `mdb-demos` in Maven reactor (demo scope, excluded from install)
+- [ ] reactor consistency check (21 Gradle ↔ 13 Maven + nested)
+- [ ] dep pin alignment decision (assertj) with sibling projects
+- [ ] commit + REQUIREMENTS entry
+
+### Phase 3 — Coverage policy
+- [ ] Gradle jacoco wiring (`-PenableCoverage=true`)
+- [ ] baseline measured (fresh run) → table below
+- [ ] `coverageFloors` map + `jacocoCoverageGate` task
+- [ ] pin tests for timing-flipping branches (shmem/IPC timing paths)
+- [ ] commit + REQUIREMENTS entry
+
+Baseline table (fill in Phase 3):
+
+| module | line % | floor |
+|--------|--------|-------|
+
+### Phase 4 — Testing
+- [ ] fresh full suite: Maven + Gradle (integration/benchmark excluded)
+- [ ] latch-based audit
+- [ ] badges = fresh counts
+- [ ] integration/benchmark run policy documented per module
+- [ ] commit + REQUIREMENTS entry
+
+### Phase 5 — CI
+- [ ] ci.yml re-shape (label policy, real coverage-gate job)
+- [ ] publish-hotfix.yml default branch → release-v0.2.0-fix
+- [ ] commit + REQUIREMENTS entry
+
+### Phase 6 — Final verification
+- [ ] checklist (both builds green, gate passes, docs verified per DOCUMENTATION_PRINCIPLES §6)
+- [ ] PROGRESS.md closed-out summary
+- [ ] WIP.md frozen

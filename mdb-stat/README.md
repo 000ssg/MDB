@@ -3,7 +3,7 @@
 Optional pull-API in-memory statistics for MDB. Counters are `AtomicLong`-based (lock-free).
 At `MINIMAL` level the implementation is entirely no-op — zero overhead on the hot path.
 
-> See [CODE_OVERVIEW.md](doc/CODE_OVERVIEW.md) for goals, component rationale, and known issues.
+> See [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) for component rationale and design decisions.
 
 ## Stats Levels
 

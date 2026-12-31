@@ -3,7 +3,7 @@
 Optional distributed layer for MDB. Nodes run in two roles: one **master** owns the authoritative
 fragment store; one or more **remotes** forward commits to the master and cache data locally.
 
-> See [CODE_OVERVIEW.md](doc/CODE_OVERVIEW.md) for goals, component rationale, and known issues.
+> See [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) for component rationale and design decisions.
 
 ## Roles
 

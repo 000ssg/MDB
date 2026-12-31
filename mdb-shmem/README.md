@@ -1,5 +1,10 @@
 # mdb-shmem — Shared Memory Protocol Codec
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 3](https://img.shields.io/badge/tests-3-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 [![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Defines the binary layout of the shared memory segment and provides a `ByteBuffer`-based

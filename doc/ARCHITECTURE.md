@@ -2,10 +2,23 @@
 
 ## Overview
 
-MDB implements a column-store database where data is stored as **fragments** — fixed-size chunks
-of column data. Java manages the logical database structure (namespaces, tables, columns, snapshots)
-and coordinates I/O through a `FragmentStore` interface. C++ implements the actual fragment file
-operations, with optional compression.
+MDB is a column-store database engine designed for high-throughput analytical workloads. Its core
+design premise is a **split-role architecture**: Java owns all logical database structure
+(namespaces, tables, columns, fragments, snapshots, transactions) while C++ or a pure Java server
+handles fragment file I/O. Data is stored as **fragments** — fixed-size chunks of column data —
+and Java coordinates I/O through a `FragmentStore` interface. Java and the storage layer
+communicate through one of two integration modes — JNI (in-process) or shared-memory IPC (two
+separate processes).
+
+Secondary goals:
+
+- Pluggable compression (LZ4, Snappy, ZSTD) on either the Java side or the storage side.
+- Structured fragments: per-fragment min/max/count metadata for server-side range pruning.
+- Optimistic-concurrency transactions with conflict detection and nested transaction support.
+- Write-behind cache with pack-file batching and read LRU cache, identical in Java and C++.
+- Distributed deployment (master + remote nodes) with delta-push commit protocol.
+- SQL bridge layer mapping row-oriented operations onto the columnar fragment model.
+- Statistics instrumentation decoupled from core operations.
 
 ## Layered Architecture
 
@@ -153,6 +166,52 @@ interoperate when one side compresses and the other decompresses.
   threads can issue concurrent operations; each acquires a distinct command slot.
 - **mdb-server (C++)**: Single-threaded command loop. For multi-threaded C++ server, slots would need
   per-slot mutexes.
+
+## Key Design Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| Fragment addressing includes snapshot | Enables snapshot isolation without copying data files; snapshot = pointer to existing files |
+| `_live` as live-data snapshot component | Avoids empty-string in paths, consistent with the C++ side |
+| Polling synchronization for shmem slots | Simpler than semaphores; low latency (µs spin) acceptable for single-operation IPC |
+| File-backed mmap instead of `shm_open` | `shm_open` objects are not filesystem-visible on macOS; file-backed mmap works identically on macOS and Linux |
+| Per-slot `Object` locks in the Java shmem server | Avoids `Unsafe.compareAndSwapInt(null, addr)` which segfaults on OpenJDK 25 |
+| 4-byte LE size prefix in the compression wire format | Either side (Java or C++) can decompress regardless of who compressed |
+| `_temp` namespace skipped on commit and delta-push | Transaction code can accumulate join spill data without polluting live storage |
+| Two-layer temp-namespace defence | Remote filters before push; master filters on receive — defense in depth |
+| Optimistic concurrency with version counters | Lock-free reads; conflicts are rare in the column-partitioned write pattern |
+| Separate `ConflictDetector` interface | Extension point for domain-specific merge logic (e.g. last-writer-wins for certain columns) |
+| `CacheConfigConflictException` on a double write cache | Prevents silent double-flush bugs when decorating an already-cached store |
+| DECIMAL stored as a scaled long | Deterministic ordering for range queries; no floating-point drift |
+| Exceptions in `mdb-api` | Consumers need to catch them without depending on implementation modules |
+| Compression excluded from `mdb-api`/`mdb-core` | All compression runs at the integration boundary (JNI, IPC, or Java server) |
+| shmem layout duplicated in Java and C++ | Keeps the build simple (no shared-source generation); `ShmemLayoutTest` is the canonical guard |
+
+## Known Issues and Open Questions
+
+1. **Deprecated nibble aliases in `StructuredFragmentMeta`** — `FLAG_MODIFIED = 0x0B`
+   (`FLAG_HAS_VALUE | MODIFIED_BIT_NIBBLE`), `FLAG_NULL_VALUE`, and `FLAG_NOT_CHANGED` predate the
+   nibble-flag layout and cause confusion. Remove the deprecated aliases in the next breaking
+   release.
+2. **No enumeration of reserved snapshot-name prefixes** — `_live`, `_temp`, and `_tx_` are
+   reserved conventions, but a user-supplied snapshot name can collide with them. Document the
+   reserved prefixes in `MdbConfig` / `TemporaryNamespace` and add a `SnapshotName.validate()`
+   utility.
+3. **`ColumnDataManager.writeColumn` int loop counter** — the fragment loop uses `int` while
+   `FragmentId` uses `long`; the loop silently overflows beyond ~2 billion fragments. Change the
+   loop variable to `long`.
+4. **`TransactionalFragmentStore` is not thread-safe, undocumented** — the `volatile currentTx`
+   field allows a race if one instance is shared across threads. Add a thread-safety warning to
+   the Javadoc (design: one store instance per thread).
+5. **Pack files use a flat temp directory** — `CachingFragmentStore` writes pack files with a
+   timestamp name, not the fragment path structure, which makes vacuum cleanup hard to scope to a
+   namespace/table. Mirror the fragment path structure in pack-file naming.
+6. **Hard-coded coordination port offset** — `coordPort = dataPort + 1` cannot be overridden; add
+   an explicit `coordPort` field to `NodeDescriptor` (defaulting to `dataPort + 1`).
+7. **Row IDs go stale after vacuum** — vacuum renumbers fragment IDs but there is no invalidation
+   mechanism for externally cached row IDs (sql bridge). Expose a `VacuumResult` carrying the
+   old → new fragment-ID remapping, or document that all cached row IDs must be discarded after
+   vacuum.
 
 ## Extension Points
 
