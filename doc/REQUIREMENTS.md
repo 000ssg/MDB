@@ -452,3 +452,33 @@ effort: doc/plans/unify_0_2_0-WIP.md).
 - `mdb-distributed/doc/REQUIREMENTS.md` — run policy (gated cluster run).
 - `mdb-ipc/doc/REQUIREMENTS.md`, `mdb-jni/doc/REQUIREMENTS.md` — README
   run-policy entries.
+
+---
+
+## Commit: unify_0_2_0 — Phase 5 (CI) (2026-12-31)
+
+### Changes (global — CI pipeline)
+- **ci.yml re-shape** (mirrors PEX / lego-flow master):
+  - `build` — ubuntu-24.04 is the always-on platform (the old matrix ran
+    ubuntu + macOS on every push/PR).
+  - `build-macos` — new, ON-DEMAND via the `run-macos` PR label.
+  - `build-windows` — ON-DEMAND via the `run-windows` PR label (test command
+    aligned to `clean test --parallel --rerun-tasks`).
+  - `coverage-gate` — was a report-only job (`mvn verify -Pjacoco-coverage`
+    generated an aggregate report, no floor check). Now the REAL gate:
+    `./gradlew clean test -PenableCoverage=true jacocoTestReport
+    jacocoCoverageGate` — per-module LINE floors (80 % default,
+    `coverageFloors` baselines) + aggregate floor, missing exec hard-fails;
+    runs automatically on push to `master`/`productize` or on PR with the
+    `run-coverage` label (was: always on unless `skip-coverage` label).
+  - `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true` added.
+- **publish-hotfix.yml** — default branch `release-v0.1.0-fix` →
+  `release-v0.2.0-fix` (D-5: the project is 0.2.0-SNAPSHOT); version/tag
+  examples aligned to the 0.2.x line.
+- **Root AGENTS.md** — new "CI Behavior" section (label policy + the
+  real-gate policy); structural rule 4 generalized to the 3-tier gate.
+
+### Verification
+- All three workflow files parse as valid YAML (jobs: ci.yml =
+  build/build-macos/build-windows/coverage-gate; publish-hotfix.yml =
+  publish; release.yml = release).

@@ -302,7 +302,7 @@ mvn clean install
 1. **Never remove parent references** from child modules — they ensure inheritance from the correct parent POM hierarchy.
 2. **Root POM groupId is ssg** — all child module dependency declarations must use this groupId.
 3. **Native library constraint**: `ShmemLayout.java` and `native/include/shmem_layout.h` must remain identical.
-4. **Integration tests** are gated via `@EnabledIfSystemProperty` — they never run in CI without explicit opt-in.
+4. **Gated tests** (integration tag, `@EnabledIfSystemProperty`, benchmark) never run in CI without explicit opt-in — see Running Integration Tests for the per-reactor commands.
 
 ### Final Verification Protocol (MUST run before reporting "verified")
 
@@ -312,6 +312,13 @@ mvn clean install
 2. **Gradle:** `./gradlew clean test --rerun-tasks`
 
 **NEVER report "verified" without explicitly running BOTH Maven and Gradle clean test commands.**
+
+### CI Behavior
+
+- **ubuntu is the always-on platform**; `run-macos` label on a PR enables the macOS test run (disabled by default)
+- `run-windows` label on a PR enables the Windows test run (disabled by default)
+- The coverage gate is a REAL gate (per-module LINE floors + aggregate floor, root `build.gradle.kts` `jacocoCoverageGate`) and is **disabled by default on PRs** — it runs automatically on push to `master`/`productize`, or on PR with the `run-coverage` label
+- Node.js 24 forced via `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`
 
 ---
 

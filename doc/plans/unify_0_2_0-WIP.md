@@ -80,10 +80,11 @@ Baseline table (measured 2026-12-31, JDK 25, JaCoCo 0.8.14 — full ledger: doc/
 - [x] first-ever gated benchmark run surfaced 1 latent bug: `commitDelta`'s `_delta_<uuid8>_of_<base>` naming adds 19 chars/level → chain depth 20 hits the 255-byte filesystem name limit (`File name too long`); recorded as root doc/ARCHITECTURE.md known issue 8; the materialization-cost benchmark depth range capped at 10 (feasible maximum is ~13).
 - [x] commit + REQUIREMENTS entry
 
-### Phase 5 — CI
-- [ ] ci.yml re-shape (label policy, real coverage-gate job)
-- [ ] publish-hotfix.yml default branch → release-v0.2.0-fix
-- [ ] commit + REQUIREMENTS entry
+### Phase 5 — CI (closed 2026-12-31)
+- [x] ci.yml re-shape (mirrors PEX/lego-flow): ubuntu-24.04 always-on single-platform build; `build-macos` (run-macos label) and `build-windows` (run-windows label) label-gated; `coverage-gate` is now the REAL Gradle gate (`./gradlew clean test -PenableCoverage=true jacocoTestReport jacocoCoverageGate`) on push to master/productize or PR with `run-coverage` (the old job was report-only: `mvn verify -Pjacoco-coverage` generated an aggregate with no floor check); `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`; all three workflows YAML-validated
+- [x] publish-hotfix.yml default branch → `release-v0.2.0-fix` (D-5; version examples aligned to the 0.2.x line)
+- [x] root AGENTS.md gains the CI Behavior section (label policy + real-gate policy)
+- [x] commit + REQUIREMENTS entry
 
 ### Phase 6 — Final verification
 - [ ] checklist (both builds green, gate passes, docs verified per DOCUMENTATION_PRINCIPLES §6)
