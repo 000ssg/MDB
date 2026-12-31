@@ -16,3 +16,13 @@ doc/ARCHITECTURE.md.
 ### Test Count Home
 - README `Tests` badge (seed value from the last recorded run; refreshed by a
   fresh full-suite run in unify_0_2_0 Phase 4).
+
+---
+
+## Commit: unify_0_2_0 — Phase 2 (build & deps) (2026-12-31)
+
+### Changes
+- Module added to the Maven reactor (`mdb-demos/pom.xml`, parent `ssg:mdb`).
+  Excluded from publish in both build systems: Gradle root
+  `nonPublishedProjects`; Maven jar is built but never deployed (demo scope).
+- Dead no-op `afterEvaluate` publish block removed from build.gradle.kts.

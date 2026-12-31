@@ -18,11 +18,6 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
-afterEvaluate {
-    plugins.withId("maven-publish") {
-        // Remove the maven-publish plugin to exclude demos from publishing
-    }
-}
 
 dependencies {
     api(project(":mdb-api"))

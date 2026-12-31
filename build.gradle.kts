@@ -138,7 +138,14 @@ subprojects {
 
 
 // ── Maven Publish — for publishing to local repo or GitHub Packages ──
+val aggregatorNamesPub = setOf("mdb-distributed", "mdb-sql", "mdb-stat")
+
+// Non-published modules: built and tested in the reactor, but never deployed
+// to GitHub Packages. mdb-demos = usage examples (demo scope).
+val nonPublishedProjects = setOf("mdb-demos")
+
 subprojects.forEach { subproject ->
+    if (subproject.name in nonPublishedProjects) return@forEach
     subproject.plugins.apply("maven-publish")
     
     subproject.configure<PublishingExtension> {

@@ -38,11 +38,11 @@ Status legend: ⬜ open · 🟦 in progress · ✅ done · ⛔ blocked
 - [x] merge `docs/` into `doc/`: FRAGMENT_FORMAT + samples moved; CODE_OVERVIEW merged into doc/ARCHITECTURE.md (goals/decisions/known-issues; stale test table dropped per D-3); DISTRIBUTED unified (comprehensive reference + usage); `settings.gradle.kotlin_error_check` removed (untracked stray), stale `modules_list.txt` removed; sql/doc/MDB_EXTENSION.{md,plan} → sql/doc/plans/
 - [x] commit + REQUIREMENTS entry
 
-### Phase 2 — Build & deps
-- [ ] `mdb-demos` in Maven reactor (demo scope, excluded from install)
-- [ ] reactor consistency check (21 Gradle ↔ 13 Maven + nested)
-- [ ] dep pin alignment decision (assertj) with sibling projects
-- [ ] commit + REQUIREMENTS entry
+### Phase 2 — Build & deps (closed 2026-12-31)
+- [x] `mdb-demos` in Maven reactor: `mdb-demos/pom.xml` (parent mdb, version-less ssg deps, slf4j via new root depMgmt entries + `slf4j.version` property); root pom `<module>mdb-demos</module>`; Gradle root `nonPublishedProjects` excludes it from `maven-publish` (dead no-op `afterEvaluate` block removed from its build.gradle.kts)
+- [x] reactor consistency: 21 Gradle projects (13 top + 8 nested, incl. mdb-demos) ↔ 21 Maven modules (13 top-level incl. mdb-demos + 8 nested via aggregator POMs) + root — `mvn -q validate` and `./gradlew projects` both list the same set
+- [x] dep pin alignment: assertj 3.26.3 → 3.27.3 (gradle.properties + root pom property) — matches the sibling project's unify_0_2_0 pin
+- [x] commit + REQUIREMENTS entry (verification: `mvn clean compile -DskipTests` rc=0; `./gradlew compileTestJava` rc=0 with the new assertj)
 
 ### Phase 3 — Coverage policy
 - [ ] Gradle jacoco wiring (`-PenableCoverage=true`)

@@ -303,3 +303,31 @@ effort: doc/plans/unify_0_2_0-WIP.md).
   `mdb-ipc`, `mdb-tx`, `mdb-cache`, `mdb-server-java`, `mdb-demos` →
   `<module>/doc/REQUIREMENTS.md` (module doc tier entry).
 
+
+
+---
+
+## Commit: unify_0_2_0 — Phase 2 (build & deps) (2026-12-31)
+
+### Changes
+- `mdb-demos` added to the Maven reactor: new `mdb-demos/pom.xml` (parent `ssg:mdb`,
+  version-less `ssg` inter-module deps, slf4j-api/slf4j-simple via new root
+  `dependencyManagement` entries + `slf4j.version` property); root pom gains
+  `<module>mdb-demos</module>`.
+- Publish scope: Gradle root `build.gradle.kts` gains `nonPublishedProjects`
+  (mdb-demos) — built and tested in the reactor, never deployed to GitHub
+  Packages. The dead no-op `afterEvaluate` publish block in
+  `mdb-demos/build.gradle.kts` was removed.
+- Dependency pin alignment with the sibling unify_0_2_0 effort: assertj
+  3.26.3 → 3.27.3 (`gradle.properties` + root pom `assertj.version` property).
+
+### Verification
+- Reactor consistency: 21 Gradle projects ↔ 21 Maven modules (13 top-level
+  incl. mdb-demos + 8 nested) + root; `mvn -q validate` and
+  `./gradlew projects` list the same set.
+- `mvn clean compile -DskipTests` — BUILD SUCCESS (22 projects incl. demos).
+- `./gradlew compileTestJava` — BUILD SUCCESS (assertj 3.27.3 resolves for all
+  test sources).
+
+### REFERENCES
+- `mdb-demos/doc/REQUIREMENTS.md` — module entry for the Maven-reactor addition.
