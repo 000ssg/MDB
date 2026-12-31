@@ -65,7 +65,13 @@ BOTH arms of the branch deterministically.
 
 Timing-audit findings that needed NO pin (documented, compliant as-is):
 `ServerComplianceTest.awaitShmem` = 5 s deadline polling + hard assert;
-`WriteQueueTest.timeoutFlush` = 4× budget + close-time flush;
 `JavaVsCppBenchmarkTest` gated by `mdb.integration`; `CrmBenchmarkTest`
 gated by `@Tag("benchmark")` + `mdb.benchmark` (D-2 keeps them out of the
-normal run).
+normal run). Phase 4 latch audit (all `Thread.sleep` sites): `ReadCacheTest.ttlEviction`
+kept as real-time sanity (sleep is a LOWER bound > TTL; the branch itself is
+pinned above); `VacuumTest` holds audited (one fixed in Phase 3, the other a
+lower-bound assert on a lower-bound sleep); the `ServerComplianceTest` /
+`JavaServerFunctionalTest` deadline polls and the TCP connects after the
+synchronously-bound `start()` are compliant; `WriteQueueTest.timeoutFlush`
+converted from a fixed sleep + single assert to a deadline poll (see that
+module's Phase 4 REQUIREMENTS entry).

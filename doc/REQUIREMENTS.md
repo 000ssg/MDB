@@ -383,3 +383,72 @@ effort: doc/plans/unify_0_2_0-WIP.md).
   `mdb-stat` → `mdb-stat/doc/REQUIREMENTS.md` (stat/core, stat/api);
   `mdb-distributed` → `mdb-distributed/doc/REQUIREMENTS.md`
   (dist/core, dist/server, dist/api).
+
+---
+
+## Commit: unify_0_2_0 — Phase 4 (testing) (2026-12-31)
+
+### Changes (global — dual-reactor run policy + test infrastructure)
+- **Dual-reactor run consistency**: a plain `mvn test` ran the 32
+  `@Tag("integration")` cluster tests while Gradle excluded them — the normal
+  runs were different test sets. Maven surefire now excludes `integration` by
+  default (root `surefire.excludedGroups` property; the redundant exclusion in
+  the `jacoco-coverage` profile removed); Gradle's `excludeTags("integration")`
+  became conditional. Gated opt-ins in both reactors: `mvn test -Pintegration`
+  / `./gradlew test -PincludeIntegration=true`.
+- **Gradle property forwarding**: the test task forwards `mdb.integration`,
+  `mdb.benchmark`, `mdb.native.path`, `mdb.server.path` from Gradle properties
+  into the test JVM (mirror of Maven's `-Dmdb.*` flags) — previously the
+  property-gated suites had NO Gradle opt-in at all.
+- **Test JVM**: default heap 2g (overridable `-PmdbTestHeap`) + OOM heap dump
+  to `build/` — the Gradle default 512m OOMed the gated `CrmBenchmarkTest`,
+  which also peaks above 1g.
+- **Run policy documented** for every gate, both reactors: root `AGENTS.md`
+  (3-tier gate table), `doc/COMPLIANCE.md` Test Run Policy,
+  `mdb-distributed/README.md` (gated cluster run), `mdb-ipc` / `mdb-jni`
+  READMEs (native-required gated runs).
+- **Badges refreshed** to the fresh normal-run counts: root 69 → 417;
+  mdb-api 42 → 49, mdb-cache 32 → 34, mdb-server-java 78 → 150,
+  sql/server 3 → 6, mdb-distributed/server 32 → 0 (tag-gated; its gated
+  suite is documented in the README Test Run Policy).
+
+### Latch audit (all `Thread.sleep` sites, 12 distinct)
+- `mdb-cache` `WriteQueueTest.timeoutFlush` — fixed sleep + single assert
+  → poll of the volatile counter to a 5 s deadline (the flush runs on the
+  scheduled-executor thread; a single assert could outrun the timer under
+  load).
+- `mdb-cache` `WriteQueueTest.enqueueAndFlushBySize` — misleading sleep
+  removed (the size-triggered flush is synchronous).
+- Compliant as-is (no change): `ReadCacheTest.ttlEviction` (sleep is a LOWER
+  bound > TTL; the branch is pinned in Phase 3), `VacuumTest` holds (one
+  fixed in Phase 3, the other a lower-bound assert on a lower-bound sleep),
+  the `ServerComplianceTest` / `JavaServerFunctionalTest` deadline polls, TCP
+  connects after the synchronously-bound `start()`, and the gated benchmark
+  sites.
+
+### Gated benchmark findings (first-ever run, `-Pmdb.benchmark=true`)
+- OOM at the Gradle default heap → 2g default (above).
+- Latent bug surfaced: `FileFragmentStore.commitDelta` names the result
+  `_delta_<uuid8>_of_<base>` — 19 chars added per chained level; the depth-20
+  materialization benchmark hit the 255-byte filesystem name limit
+  (`File name too long`). Recorded as root `doc/ARCHITECTURE.md` known issue
+  8; the benchmark depth range capped at 10 (feasible maximum ~13).
+
+### Verification
+- `mvn clean test` — 417 run / 57 skipped / 0 failures.
+- `./gradlew clean test --rerun-tasks` — 417 run / 57 skipped / 0 failures
+  (identical test set).
+- Gated cluster run — `mvn test -Pintegration -pl mdb-distributed/server`:
+  32 run / 2 skip / 0 failures; `./gradlew :mdb-distributed-server:test
+  -PincludeIntegration=true`: identical.
+- Gated benchmark — `./gradlew :mdb-server-java:test
+  -Pmdb.benchmark=true` (default 2g heap): 178 run / 16 skip / 0 failures
+  (16 = C++-variant skips, native build absent).
+
+### REFERENCES
+- `mdb-cache/doc/REQUIREMENTS.md` — latch audit fixes.
+- `mdb-server-java/doc/REQUIREMENTS.md` — benchmark heap + depth cap +
+  known issue 8.
+- `mdb-distributed/doc/REQUIREMENTS.md` — run policy (gated cluster run).
+- `mdb-ipc/doc/REQUIREMENTS.md`, `mdb-jni/doc/REQUIREMENTS.md` — README
+  run-policy entries.

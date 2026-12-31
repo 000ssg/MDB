@@ -113,12 +113,22 @@ Then rebuild the native library.
 
 ## Running Integration Tests
 
+Gated tests never run in the normal CI run. Both reactors run the SAME test
+set in the normal run (dual-reactor consistency) and expose the same gated
+opt-ins:
+
+| Gate | Modules | Maven (gated run) | Gradle (gated run) |
+|------|---------|-------------------|--------------------|
+| `@Tag("integration")` | mdb-distributed/server (in-process Java cluster — no native build needed) | `mvn test -Pintegration` | `./gradlew test -PincludeIntegration=true` |
+| `@EnabledIfSystemProperty("mdb.integration")` | mdb-jni, mdb-ipc, C++-variant cells | see below | see below |
+| `@Tag("benchmark")` + `mdb.benchmark` | mdb-server-java (CrmBenchmarkTest) | `mvn test -Pbenchmark` | `./gradlew test -Pmdb.benchmark=true` (test heap: 2g default, `-PmdbTestHeap` override) |
+
 ```bash
-# JNI
+# JNI (needs native build)
 mvn test -pl mdb-jni -Dmdb.integration=true \
     -Dmdb.native.path=$(pwd)/native/build/libmdb_jni.dylib
 
-# IPC
+# IPC (needs native build)
 mvn test -pl mdb-ipc -Dmdb.integration=true \
     -Dmdb.server.path=$(pwd)/native/build/mdb-server
 ```

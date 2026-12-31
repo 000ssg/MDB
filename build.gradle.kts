@@ -41,16 +41,33 @@ subprojects {
     // ── Test configuration ─────────────────────────────────────────────
     tasks.withType<Test> {
         useJUnitPlatform {
-            // Exclude integration tests (multi-process cluster tests) from CI.
-            // They are flaky on shared runners and require native resources.
-            excludeTags("integration")
+            // Exclude tag-gated integration tests from the normal (CI) run —
+            // keeps the Maven/Gradle normal runs on the same test set
+            // (Maven side: pom.xml surefire.excludedGroups + -Pintegration).
+            // Gated run: ./gradlew test -PincludeIntegration=true
+            if (rootProject.findProperty("includeIntegration")?.toString() != "true") {
+                excludeTags("integration")
+            }
         }
         // ── Disable parallel test execution within each module.
         //    Tests use shared native resources and IPC channels not safe for parallel execution.
         maxParallelForks = 1
+        // Test JVM heap: the Gradle default 512m OOMs the gated CrmBenchmarkTest
+        // in-memory suites, and they peak above 1g too; 2g is the default
+        // (benchmarks are a local opt-in, never in the normal CI run; one
+        // worker at a time, maxParallelForks = 1). Overridable per-run:
+        // -PmdbTestHeap=4g. lego-flow caps CI workers at 1g — its suite fits.
+        maxHeapSize = (findProperty("mdbTestHeap") as String?) ?: "2g"
+        jvmArgs("-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=build/")
         dependsOn(tasks.named("jar"))
         // Allow MappedBufferCleaner to invoke DirectByteBuffer.cleaner() via reflection.
         // Required on Java 17+ where java.base/java.nio is not open to unnamed modules.
+        // Forward gated-run opt-ins from Gradle properties into the test JVM,
+        // mirroring Maven's -Dmdb.* flags (root AGENTS.md → Running Integration
+        // Tests):  ./gradlew test -Pmdb.integration=true -Pmdb.native.path=...
+        listOf("mdb.integration", "mdb.benchmark", "mdb.native.path", "mdb.server.path").forEach { prop ->
+            project.findProperty(prop)?.toString()?.let { systemProperty(prop, it) }
+        }
     }
 
     // Helper to add an internal module dependency by name.

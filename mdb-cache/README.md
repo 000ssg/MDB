@@ -2,7 +2,7 @@
 
 ![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
 ![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
-![Tests 32](https://img.shields.io/badge/tests-32-brightgreen)
+![Tests 34](https://img.shields.io/badge/tests-34-brightgreen)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 
 Write-behind queue, read LRU cache, and pack-file support for any `FragmentStore`.

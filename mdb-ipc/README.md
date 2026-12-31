@@ -26,9 +26,14 @@ command slot protocol.
 
 ## Integration Test
 
+Tag/property-gated — excluded from the normal run in both build systems.
+Requires a native build (`native/build/mdb-server`):
+
 ```bash
 mvn test -pl mdb-ipc -Dmdb.integration=true \
     -Dmdb.server.path=/path/to/native/build/mdb-server
+./gradlew :mdb-ipc:test -Pmdb.integration=true \
+    -Pmdb.server.path=/path/to/native/build/mdb-server
 ```
 
 ## Shared Memory Location

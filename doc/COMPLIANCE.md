@@ -11,8 +11,14 @@ this file is the index.
 
 ## Test Run Policy
 
-- Normal `mvn test` / `./gradlew test` runs the non-integration compliance
-  tests (Java variants, in-process).
-- C++ variants require a native build plus `-Dmdb.integration=true` and
-  `-Dmdb.server.path=...` — they are tag-gated and excluded from the normal CI
-  run (see root `AGENTS.md` → Running Integration Tests).
+- Normal `mvn test` / `./gradlew test` runs the same test set in both
+  reactors: the non-integration compliance tests (Java variants, in-process).
+  Gated suites are excluded by tag/property in both builds:
+  - `@Tag("integration")` (distributed cluster, mdb-distributed/server) —
+    gated run: `mvn test -Pintegration` /
+    `./gradlew test -PincludeIntegration=true`.
+  - `@EnabledIfSystemProperty("mdb.integration")` — C++ variants require a
+    native build plus `-Dmdb.integration=true` and `-Dmdb.native.path=...` /
+    `-Dmdb.server.path=...` (see root `AGENTS.md` → Running Integration Tests).
+  - `@Tag("benchmark")` + `mdb.benchmark` — gated run: `mvn test -Pbenchmark`
+    / `-Dmdb.benchmark=true`.

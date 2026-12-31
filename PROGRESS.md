@@ -9,7 +9,7 @@ Phase 6; history lives in `doc/REQUIREMENTS.md`.
 - [x] Phase 1: structure & docs (2026-12-31)
 - [x] Phase 2: build & deps (2026-12-31)
 - [x] Phase 3: coverage policy (2026-12-31)
-- [ ] Phase 4: testing
+- [x] Phase 4: testing (2026-12-31)
 - [ ] Phase 5: CI
 - [ ] Phase 6: final verification + docs sync
 

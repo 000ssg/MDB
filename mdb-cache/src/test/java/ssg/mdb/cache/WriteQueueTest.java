@@ -31,9 +31,7 @@ class WriteQueueTest {
             wc.enqueue(frag(0));
             wc.enqueue(frag(1));
             assertThat(delegate.saveCount).isEqualTo(0); // not yet flushed
-            wc.enqueue(frag(2)); // triggers size flush
-            // Give flush a moment
-            Thread.sleep(100);
+            wc.enqueue(frag(2)); // triggers size flush — synchronous: enqueue blocks until doFlush returns
             assertThat(delegate.saveCount).isEqualTo(3);
         }
     }
@@ -64,7 +62,14 @@ class WriteQueueTest {
         PackIndex packIndex = new PackIndex();
         try (FragmentWriteCache wc = new FragmentWriteCache(delegate, cfg, tmp, packIndex)) {
             wc.enqueue(frag(0));
-            Thread.sleep(400);
+            // Poll the volatile counter to a deadline instead of a fixed sleep:
+            // the flush runs on the scheduled-executor thread; a sleep is only a
+            // LOWER bound and a single assert can outrun the timer under load
+            // (unify_0_2_0 Phase 4 latch audit).
+            long deadline = System.currentTimeMillis() + 5000;
+            while (delegate.saveCount < 1 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
             assertThat(delegate.saveCount).isGreaterThanOrEqualTo(1);
         }
     }

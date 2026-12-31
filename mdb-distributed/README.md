@@ -77,6 +77,21 @@ remote.start();
 // Connects coordination to master:9001; serves clients on :9010
 ```
 
+## Test Run Policy
+
+The cluster suite in `server/` is `@Tag("integration")` — excluded from the
+normal run in BOTH build systems (same test set, same gate). Gated run
+(pure Java, in-process cluster — no native build needed):
+
+```bash
+mvn test -Pintegration -pl mdb-distributed/server
+./gradlew :mdb-distributed-server:test -PincludeIntegration=true
+```
+
+`CppMasterInteropTest` (Java remote ↔ C++ master) additionally requires a
+native build and `-Dmdb.integration=true` — it is excluded from the gated
+cluster run as well.
+
 ## Module Layout
 
 ```

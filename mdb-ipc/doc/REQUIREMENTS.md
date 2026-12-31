@@ -23,3 +23,10 @@ doc/ARCHITECTURE.md.
 
 ### Changes
 - Coverage policy: every test is `@EnabledIfSystemProperty("mdb.integration")`-gated — none runs in the normal (CI) run, so the gate skips this module in the normal run (tag-gated-only policy) and coverage is measured in the gated run. Ledger: doc/plans/coverage/WIP_COVERAGE.md.
+
+---
+
+## Commit: unify_0_2_0 Phase 4 — testing (2026-12-31)
+
+### Changes
+- README: the `@EnabledIfSystemProperty("mdb.integration")`-gated integration run documented for BOTH reactors (`mvn test -Dmdb.integration=true -Dmdb.server.path=...` / `./gradlew :mdb-ipc:test -Pmdb.integration=true -Pmdb.server.path=...`); Gradle-side property forwarding added in root `build.gradle.kts`.

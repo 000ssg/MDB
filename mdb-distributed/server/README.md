@@ -2,7 +2,7 @@
 
 ![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
 ![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
-![Tests 32](https://img.shields.io/badge/tests-32-brightgreen)
+![Tests 0](https://img.shields.io/badge/tests-0-brightgreen)
 ![License MIT](https://img.shields.io/badge/license-MIT-green)
 
 Assembles the distributed node from its parts and selects the correct startup mode.

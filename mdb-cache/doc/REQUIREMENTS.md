@@ -32,3 +32,17 @@ doc/ARCHITECTURE.md.
   — a `Thread.sleep` stimulus is only a LOWER bound on elapsed time and flips
   the branch under CI load.
 - Ledger: doc/plans/coverage/WIP_COVERAGE.md.
+
+---
+
+## Commit: unify_0_2_0 Phase 4 — testing (2026-12-31)
+
+### Changes
+- Latch audit fixes in `WriteQueueTest`:
+  - `timeoutFlush` — fixed `Thread.sleep(400)` + single assert replaced with a
+    poll of the volatile `saveCount` to a 5 s deadline: the flush runs on the
+    scheduled-executor thread, a sleep is only a LOWER bound, and a single
+    assert can outrun the timer under load.
+  - `enqueueAndFlushBySize` — the `Thread.sleep(100)` "give flush a moment"
+    removed: the size-triggered flush is synchronous (`enqueue` blocks until
+    `doFlush` returns); the sleep was a misleading leftover.

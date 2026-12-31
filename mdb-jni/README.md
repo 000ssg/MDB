@@ -24,9 +24,14 @@ Connects Java fragment operations to C++ via JNI. The C++ code runs in the same 
 
 ## Integration Test
 
+Property-gated — excluded from the normal run in both build systems.
+Requires a native build (`native/build/libmdb_jni.dylib`):
+
 ```bash
 mvn test -pl mdb-jni -Dmdb.integration=true \
     -Dmdb.native.path=/path/to/native/build/libmdb_jni.dylib
+./gradlew :mdb-jni:test -Pmdb.integration=true \
+    -Pmdb.native.path=/path/to/native/build/libmdb_jni.dylib
 ```
 
 Tests cover: DB creation (3 namespaces × 5 tables × 5–50 columns), snapshot, scan, deletion,

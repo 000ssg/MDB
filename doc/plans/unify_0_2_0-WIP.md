@@ -71,12 +71,14 @@ Baseline table (measured 2026-12-31, JDK 25, JaCoCo 0.8.14 — full ledger: doc/
 | sql/server | 8.11 | 5 |
 | **aggregate (11 in-scope modules)** | **52.7** | **50** |
 
-### Phase 4 — Testing
-- [ ] fresh full suite: Maven + Gradle (integration/benchmark excluded)
-- [ ] latch-based audit
-- [ ] badges = fresh counts
-- [ ] integration/benchmark run policy documented per module
-- [ ] commit + REQUIREMENTS entry
+### Phase 4 — Testing (closed 2026-12-31)
+- [x] fresh full suite: Maven `mvn clean test` + Gradle `./gradlew clean test --rerun-tasks` — both **417 run / 57 skipped / 0 failures** on the identical test set. The asymmetry found while doing this (Maven ran the 32 `@Tag("integration")` cluster tests, Gradle excluded them) is fixed: Maven surefire now excludes `integration` by default (`surefire.excludedGroups` property, `-Pintegration` opt-in; the redundant copy in the `jacoco-coverage` profile removed) and Gradle gains the mirror opt-in `-PincludeIntegration=true`. Both gated opt-ins verified: 32 run / 2 skip (CppMasterInterop methods) in each reactor.
+- [x] latch-based audit of all `Thread.sleep` sites (12 distinct): 2 fixes — `WriteQueueTest.timeoutFlush` now polls the volatile counter to a 5 s deadline (a fixed sleep + single assert can outrun the timer thread under load); `enqueueAndFlushBySize`'s sleep removed (the size-triggered flush is synchronous — the sleep was a misleading leftover). All others compliant: `ReadCacheTest.ttlEviction` (sleep is a LOWER bound > TTL; branch pinned Phase 3), `VacuumTest` (both holds audited; #8 fixed Phase 3), polling-with-deadline sites (ServerComplianceTest, JavaServerFunctionalTest shmem polls), TCP connects after `start()` (port bound synchronously — no refuse window), benchmark sites (gated).
+- [x] badges = fresh counts (normal run): root 417; mdb-api 42→49, mdb-cache 32→34, mdb-server-java 78→150, sql/server 3→6, mdb-distributed/server 32→0 (tag-gated; gated suite documented in its README Test Run Policy); unchanged where equal.
+- [x] integration/benchmark run policy documented per module: root AGENTS.md (3-tier gate table with per-reactor commands), doc/COMPLIANCE.md Test Run Policy, mdb-distributed README (gated cluster run), mdb-ipc / mdb-jni READMEs (native-required gated runs, both reactors).
+- [x] gated-run infrastructure made real in BOTH reactors: Gradle now forwards `mdb.integration` / `mdb.benchmark` / `mdb.native.path` / `mdb.server.path` Gradle properties into the test JVM (mirrors Maven's `-Dmdb.*`); test JVM heap default 2g (overridable `-PmdbTestHeap`) + OOM heap dump — the Gradle default 512m OOMed the previously-dormant gated CrmBenchmarkTest, and it peaks above 1g.
+- [x] first-ever gated benchmark run surfaced 1 latent bug: `commitDelta`'s `_delta_<uuid8>_of_<base>` naming adds 19 chars/level → chain depth 20 hits the 255-byte filesystem name limit (`File name too long`); recorded as root doc/ARCHITECTURE.md known issue 8; the materialization-cost benchmark depth range capped at 10 (feasible maximum is ~13).
+- [x] commit + REQUIREMENTS entry
 
 ### Phase 5 — CI
 - [ ] ci.yml re-shape (label policy, real coverage-gate job)

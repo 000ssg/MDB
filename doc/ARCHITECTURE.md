@@ -212,6 +212,12 @@ interoperate when one side compresses and the other decompresses.
    mechanism for externally cached row IDs (sql bridge). Expose a `VacuumResult` carrying the
    old → new fragment-ID remapping, or document that all cached row IDs must be discarded after
    vacuum.
+8. **Delta chains are bounded by the filesystem name limit** — `commitDelta` names the result
+   `_delta_<uuid8>_of_<base>`, so each chained level adds 19 characters to the snapshot
+   directory name; on a 255-byte name limit the chain breaks at ~13 levels
+   (`java.nio.file.FileSystemException: File name too long`). The materialization-cost benchmark
+   is therefore capped at depth 10. Shorten the per-level prefix (e.g. hash-only names with the
+   chain in `_delta_meta.json`) if deep chains become a requirement.
 
 ## Extension Points
 

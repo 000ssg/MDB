@@ -29,3 +29,22 @@ doc/ARCHITECTURE.md.
   outlasts the load regime (the main thread must call `lockRead` inside the
   window, else the elapsed assertion flips).
 - Ledger: doc/plans/coverage/WIP_COVERAGE.md.
+
+---
+
+## Commit: unify_0_2_0 Phase 4 — testing (2026-12-31)
+
+### Changes
+- Gated benchmark suite (first-ever run, `-Pmdb.benchmark=true`):
+  - Test JVM heap: the Gradle default 512m OOMed `CrmBenchmarkTest`
+    in-memory variants (it peaks above 1g too). Root `build.gradle.kts` now
+    sets the test-heap default to 2g (overridable `-PmdbTestHeap`) with an
+    OOM heap dump to `build/`.
+  - Latent bug surfaced: `FileFragmentStore.commitDelta` names the result
+    `_delta_<uuid8>_of_<base>` — 19 chars added per chained level; the
+    depth-20 materialization benchmark hit the 255-byte filesystem name limit
+    (`File name too long`). Recorded as root `doc/ARCHITECTURE.md` known
+    issue 8; the benchmark depth range is capped at 10 (feasible maximum is
+    ~13).
+- Gated-run commands documented in READMEs where the suite is gated
+  (property/tag), both reactors.
