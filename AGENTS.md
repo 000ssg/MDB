@@ -246,6 +246,16 @@ mvn install -DskipTests
 
 ---
 
+## Coverage Policy
+
+- JaCoCo attaches ONLY with `-PenableCoverage=true` (Gradle) — normal builds pay zero instrumentation cost.
+- The Coverage Gate is a REAL gate: per-module LINE floor (80 % default, ratcheted baseline floors in root `build.gradle.kts` `coverageFloors`), aggregate floor in the same file. `native/` (C++), `mdb-demos`, and integration/benchmark-tagged tests are OUT of the Java floor (D-2). Missing exec data hard-fails the gate.
+- Tag-gated-only modules (`mdb-ipc`, `mdb-jni`, `mdb-distributed/server`) and contract-only modules (the `*-api` leaves with no in-module tests) are skipped in the normal run and logged — a floor there would depend on a gated run.
+- Floors are ratchets calibrated to the measurement with a variance margin. Raise a module's floor in `build.gradle.kts` `coverageFloors` once its coverage climbs. A zero-headroom floor plus CI timing variance flips the gate — the fix is pin tests (see Testing), never lowering the floor.
+- The ledger lives in `doc/plans/coverage/WIP_COVERAGE.md`; per-module coverage policy entries go to each module's `doc/REQUIREMENTS.md`.
+
+---
+
 # Testing Guidelines for CI Reliability
 
 ## Anti-Patterns to Avoid

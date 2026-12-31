@@ -16,3 +16,19 @@ doc/ARCHITECTURE.md.
 ### Test Count Home
 - README `Tests` badge (seed value from the last recorded run; refreshed by a
   fresh full-suite run in unify_0_2_0 Phase 4).
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+- Coverage policy: rides the 80 % default LINE floor (baseline 94.06 %).
+- Pin tests for the TTL expiry branch (`clock.getAsLong() > entry.expireAt`,
+  lazy read-time check in `FragmentReadCache.get()`): package-private clock
+  seam `FragmentReadCache.setClockForTesting(LongSupplier)` +
+  `restoreClockForTesting`; `ReadCacheTest.ttlNotExpiredAtDeadlineMinusOneMs`
+  and `ttlExpiredAtDeadlinePlusOneMs` pin both arms 1 ms on each side of the
+  deadline. The sleep-based `ttlEviction` remains as a real-time sanity check
+  — a `Thread.sleep` stimulus is only a LOWER bound on elapsed time and flips
+  the branch under CI load.
+- Ledger: doc/plans/coverage/WIP_COVERAGE.md.

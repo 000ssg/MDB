@@ -331,3 +331,55 @@ effort: doc/plans/unify_0_2_0-WIP.md).
 
 ### REFERENCES
 - `mdb-demos/doc/REQUIREMENTS.md` — module entry for the Maven-reactor addition.
+
+---
+
+## Commit: unify_0_2_0 — Phase 3 (coverage policy) (2026-12-31)
+
+### Changes (global — build system + cross-module policy)
+- **JaCoCo wiring** (root `build.gradle.kts`): the `jacoco` plugin attaches to
+  every non-aggregate subproject ONLY with `-PenableCoverage=true` — normal
+  builds pay zero instrumentation cost (JaCoCo 0.8.14, JDK 25). Instrumentation
+  includes `ssg.mdb.*`, excludes `ssg.mdb.demo.*`.
+- **Coverage gate**: new `jacocoCoverageGate` task — per-module LINE floor
+  (80 % default; below-80 % modules ratcheted to the next lower 5 % step in
+  `coverageFloors`), aggregate floor 0.50 over the 11 in-scope modules.
+  Parses the last LINE counter of each module's `jacocoTestReport.xml`;
+  missing exec data with test results hard-fails. Skipped-with-log-line:
+  tag-gated-only modules (`mdb-ipc`, `mdb-jni`, `mdb-distributed/server` —
+  every test is `@Tag`/`@EnabledIfSystemProperty`-gated, none runs in the
+  normal run), contract-only modules (the three `*-api` leaves with no
+  in-module tests), and `mdb-demos` (out of scope, D-2). `native/` (C++
+  GoogleTest, CMake) is outside the Java reactors entirely.
+- **Pin tests** (timing-flipping branches from the Phase 3 audit):
+  - `mdb-cache` — `FragmentReadCache` TTL expiry: package-private clock seam
+    (`setClockForTesting`/`restoreClockForTesting`, `LongSupplier`) + two pin
+    tests exercising both arms 1 ms on each side of the deadline
+    (`ReadCacheTest.ttlNotExpiredAtDeadlineMinusOneMs` /
+    `ttlExpiredAtDeadlinePlusOneMs`).
+  - `mdb-server-java` — `VacuumTest.concurrentVacuumAndWrite_vacuumCompletesFirst`:
+    hold budget 100 → 1000 ms so the wait budget outlasts the CI load regime
+    (the `elapsed >= 50` assert had a 50 % flip window).
+  - Audited and compliant as-is (no pin needed): `ServerComplianceTest`
+    (5 s deadline polling + hard assert), `WriteQueueTest.timeoutFlush`
+    (4× budget + close-time flush), benchmark suites (gated, D-2).
+- **Docs**: root `AGENTS.md` gains the Coverage Policy section; coverage
+  ledger at `doc/plans/coverage/WIP_COVERAGE.md` (baseline table, skip policy,
+  floor history, pin-test register).
+
+### Verification
+- `./gradlew clean test -PenableCoverage=true jacocoTestReport jacocoCoverageGate`
+  — all tests green; per-module: mdb-api 50.00, mdb-cache 94.06,
+  mdb-compression 77.36, mdb-core 29.01, mdb-distributed/core 22.51,
+  mdb-server-java 56.78, mdb-shmem 70.18, mdb-stat/core 47.11, mdb-tx 43.12,
+  sql/core 55.13, sql/server 8.11 (all ≥ floor); AGGREGATE 52.7 % ≥ 50 % floor;
+  `coverage-gate: PASS`.
+
+### REFERENCES
+- Per-module coverage policy entries: `mdb-api`, `mdb-cache`,
+  `mdb-compression`, `mdb-core`, `mdb-server-java`, `mdb-shmem`, `mdb-tx`,
+  `mdb-ipc`, `mdb-jni`, `mdb-demos` → `<module>/doc/REQUIREMENTS.md`;
+  `sql` → `sql/doc/REQUIREMENTS.md` (sql/core, sql/server, sql/api);
+  `mdb-stat` → `mdb-stat/doc/REQUIREMENTS.md` (stat/core, stat/api);
+  `mdb-distributed` → `mdb-distributed/doc/REQUIREMENTS.md`
+  (dist/core, dist/server, dist/api).

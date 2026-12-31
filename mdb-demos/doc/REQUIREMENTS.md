@@ -26,3 +26,10 @@ doc/ARCHITECTURE.md.
   Excluded from publish in both build systems: Gradle root
   `nonPublishedProjects`; Maven jar is built but never deployed (demo scope).
 - Dead no-op `afterEvaluate` publish block removed from build.gradle.kts.
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+- Coverage policy: out of scope for the Java coverage floor (demo apps, decision D-2); the gate excludes the module from instrumentation and the floor computation.

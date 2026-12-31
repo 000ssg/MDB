@@ -272,7 +272,10 @@ class VacuumTest {
             mgr.lockWrite("_live", "ns", "conc");
             try {
                 writeStarted.countDown();
-                Thread.sleep(100); // simulate work
+                // Hold budget outlasts the CI load regime: the main thread must
+                // call lockRead inside this window or the elapsed >= 50 assertion
+                // flips (unify_0_2_0 Phase 3 timing audit).
+                Thread.sleep(1000); // simulate work
                 // Now vacuum for real
                 return store.vacuum(VacuumRequest.table("_live", "ns", "conc"));
             } finally {

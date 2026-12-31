@@ -7,8 +7,8 @@ Phase 6; history lives in `doc/REQUIREMENTS.md`.
 
 - [x] Phase 0: branch `unify_0_2_0` + plan + WIP (2026-12-30)
 - [x] Phase 1: structure & docs (2026-12-31)
-- [ ] Phase 2: build & deps
-- [ ] Phase 3: coverage policy
+- [x] Phase 2: build & deps (2026-12-31)
+- [x] Phase 3: coverage policy (2026-12-31)
 - [ ] Phase 4: testing
 - [ ] Phase 5: CI
 - [ ] Phase 6: final verification + docs sync

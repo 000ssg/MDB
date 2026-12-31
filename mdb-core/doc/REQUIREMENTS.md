@@ -16,3 +16,10 @@ doc/ARCHITECTURE.md.
 ### Test Count Home
 - README `Tests` badge (seed value from the last recorded run; refreshed by a
   fresh full-suite run in unify_0_2_0 Phase 4).
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+- Coverage policy: LINE floor 25 % (baseline 29.01 % — biggest gap in the reactor; test work target to climb toward the 80 % uniform target). Ledger: doc/plans/coverage/WIP_COVERAGE.md.

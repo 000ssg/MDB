@@ -44,17 +44,32 @@ Status legend: ⬜ open · 🟦 in progress · ✅ done · ⛔ blocked
 - [x] dep pin alignment: assertj 3.26.3 → 3.27.3 (gradle.properties + root pom property) — matches the sibling project's unify_0_2_0 pin
 - [x] commit + REQUIREMENTS entry (verification: `mvn clean compile -DskipTests` rc=0; `./gradlew compileTestJava` rc=0 with the new assertj)
 
-### Phase 3 — Coverage policy
-- [ ] Gradle jacoco wiring (`-PenableCoverage=true`)
-- [ ] baseline measured (fresh run) → table below
-- [ ] `coverageFloors` map + `jacocoCoverageGate` task
-- [ ] pin tests for timing-flipping branches (shmem/IPC timing paths)
-- [ ] commit + REQUIREMENTS entry
+### Phase 3 — Coverage policy (closed 2026-12-31)
+- [x] Gradle jacoco wiring: root `build.gradle.kts` applies JaCoCo 0.8.14 to every non-aggregate subproject ONLY with `-PenableCoverage=true` (zero instrumentation cost otherwise); instrumentation includes `ssg.mdb.*`, excludes `ssg.mdb.demo.*`
+- [x] baseline measured (fresh `clean test` run) → table below; aggregate 52.7 % over the 11 in-scope modules
+- [x] `coverageFloors` map (below-80 % modules ratcheted to the next lower 5 % step; the rest ride the 80 % default) + aggregate floor 0.50 + `jacocoCoverageGate` task (last LINE counter of each module's jacocoTestReport.xml; missing exec hard-fails; tag-gated-only / contract-only / demo modules skipped with a log line)
+- [x] pin tests: `FragmentReadCache` TTL clock seam + both-arm pins (mdb-cache); `VacuumTest` hold budget 100 → 1000 ms so the wait budget outlasts the CI load regime (mdb-server-java); audit found no other flips (ServerComplianceTest = 5 s deadline polling + hard assert; WriteQueueTest = 4× budget + close-time flush)
+- [x] commit + REQUIREMENTS entry
 
-Baseline table (fill in Phase 3):
+Baseline table (measured 2026-12-31, JDK 25, JaCoCo 0.8.14 — full ledger: doc/plans/coverage/WIP_COVERAGE.md):
 
 | module | line % | floor |
 |--------|--------|-------|
+| mdb-api | 50.00 | 50 |
+| mdb-cache | 94.06 | 80 (default) |
+| mdb-compression | 77.36 | 75 |
+| mdb-core | 29.01 | 25 |
+| mdb-distributed/core | 22.51 | 20 |
+| mdb-distributed/server | 0/344 | — (tag-gated only) |
+| mdb-ipc | 0/1054 | — (tag-gated only) |
+| mdb-jni | 0/65 | — (tag-gated only) |
+| mdb-server-java | 56.78 | 55 |
+| mdb-shmem | 70.18 | 70 |
+| mdb-stat/core | 47.11 | 45 |
+| mdb-tx | 43.12 | 40 |
+| sql/core | 55.13 | 55 |
+| sql/server | 8.11 | 5 |
+| **aggregate (11 in-scope modules)** | **52.7** | **50** |
 
 ### Phase 4 — Testing
 - [ ] fresh full suite: Maven + Gradle (integration/benchmark excluded)

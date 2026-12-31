@@ -3,6 +3,12 @@ import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 
+plugins {
+    // The jacoco plugin on the root project puts the plugin classes on the
+    // classpath for the subproject configuration below.
+    id("jacoco")
+}
+
 val aggregatorNames = setOf("mdb-distributed", "mdb-sql", "mdb-stat")
 
 subprojects {
@@ -136,6 +142,140 @@ subprojects {
     }
 }
 
+
+// ── JaCoCo coverage (unify_0_2_0 Phase 3 — lego-flow pattern) ────────
+// The jacoco plugin attaches ONLY with -PenableCoverage=true (CI coverage
+// runs + local measurement), so normal builds pay zero instrumentation cost.
+// Local:  ./gradlew test -PenableCoverage=true jacocoTestReport jacocoCoverageGate
+val enableCoverage = findProperty("enableCoverage")?.toString() == "true"
+
+if (enableCoverage) {
+    subprojects.forEach { subproject ->
+        if (subproject.name in aggregatorNames) return@forEach
+        subproject.apply(plugin = "jacoco")
+        subproject.extensions.configure<org.gradle.testing.jacoco.plugins.JacocoPluginExtension> {
+            toolVersion = "0.8.14"
+        }
+        subproject.tasks.withType<Test> {
+            configure<org.gradle.testing.jacoco.plugins.JacocoTaskExtension> {
+                includes = listOf("ssg.mdb.*")
+                excludes = listOf("ssg.mdb.demo.*")
+            }
+        }
+        subproject.tasks.withType<org.gradle.testing.jacoco.tasks.JacocoReport> {
+            reports.xml.required = true
+            classDirectories.setFrom(
+                subproject.fileTree(subproject.layout.buildDirectory.dir("classes/java/main")) {
+                    exclude("**/demo/**")
+                }
+            )
+        }
+    }
+}
+
+// Per-module LINE coverage floors. 80 % default; modules below 80 % in the
+// unify_0_2_0 baseline get a ratcheted baseline floor (next lower 5 % step)
+// that leaves room to climb toward the 80 % uniform target. Raise an entry
+// here once the module's coverage climbs. Override any floor:
+// -PcoverageFloorOverride=0.90
+// Scope (D-2): Java modules only — `native/` (C++ GoogleTest) is outside the
+// reactor; `mdb-demos` is out of scope (demo apps); integration/benchmark
+// tagged tests are excluded from the normal run and therefore from the floor.
+// History: doc/plans/coverage/WIP_COVERAGE.md.
+val coverageFloors: Map<String, Double> = mapOf(
+    "mdb-api" to 0.50,                        // baseline 50.00 %
+    "mdb-compression" to 0.75,                // baseline 77.36 %
+    "mdb-core" to 0.25,                        // baseline 29.01 % — biggest gap
+    "mdb-distributed/core" to 0.20,           // baseline 22.51 % (server tests are tag-gated)
+    "mdb-server-java" to 0.55,                // baseline 56.78 %
+    "mdb-shmem" to 0.70,                       // baseline 70.18 %
+    "mdb-stat/core" to 0.45,                   // baseline 47.11 %
+    "mdb-tx" to 0.40,                          // baseline 43.12 %
+    "sql/core" to 0.55,                        // baseline 55.13 %
+    "sql/server" to 0.05                       // baseline 8.11 %
+)
+// Aggregate floor ratcheted at the baseline (52.64 % over the 11 in-scope
+// modules); raise toward 0.80 as module floors climb (D-7 analogue).
+val coverageAggregateFloor = 0.50
+val coverageFloorOverride = findProperty("coverageFloorOverride")?.toString()?.toDoubleOrNull()
+
+tasks.register("jacocoCoverageGate") {
+    group = "verification"
+    description = "Fail if any module's line coverage is below its per-module floor"
+    if (enableCoverage) {
+        dependsOn(subprojects.filter { it.name !in aggregatorNames }.map { it.tasks.named("jacocoTestReport") })
+    }
+    doLast {
+        val lineCounter = Regex("<counter type=\"LINE\" missed=\"(\\d+)\" covered=\"(\\d+)\"")
+        var totalM = 0L
+        var totalC = 0L
+        var analyzed = 0
+        val failures = mutableListOf<String>()
+        // Out of scope: mdb-demos (demo apps, excluded from instrumentation).
+        // Tag-gated-only modules: every test is @Tag("integration")/
+        // @Tag("benchmark") or @EnabledIfSystemProperty-gated, so none runs in
+        // the normal (CI) run — a floor here would depend on a gated run
+        // (working rule 6). Skip the floor in the normal run; measure them in
+        // the gated run (doc/plans/coverage/WIP_COVERAGE.md).
+        val outOfScope = setOf("mdb-demos")
+        val tagGatedOnly = setOf("mdb-ipc", "mdb-jni", "mdb-distributed/server")
+        val missing = mutableListOf<String>()
+        logger.lifecycle("Per-module line coverage (floors; 80 % default, baseline floors in coverageFloors):")
+        subprojects.filter { it.name !in aggregatorNames }.sortedBy { it.path }.forEach { p ->
+            if (p.name in outOfScope) return@forEach
+            val relDirEarly = rootProject.projectDir.toPath().relativize(p.projectDir.toPath()).toString().replace('\\', '/')
+            if (relDirEarly in tagGatedOnly) {
+                logger.lifecycle("${p.path.padEnd(40)}  SKIPPED — tag-gated tests only (measured in the gated run)")
+                return@forEach
+            }
+            val xml = p.layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml").get().asFile
+            if (!xml.exists()) {
+                // No in-module tests at all (contract-only module: no exec file,
+                // no test results) — skip like a 0/0 module. A missing report
+                // WITH test results means the exec wiring broke — hard-fail.
+                val resultsDir = p.layout.buildDirectory.file("test-results/test").get().asFile
+                val anyResults = resultsDir.listFiles()?.any { f -> f.name.startsWith("TEST-") } ?: false
+                if (!anyResults) {
+                    logger.lifecycle("${p.path.padEnd(40)}  SKIPPED — no in-module tests (contract-only module)")
+                    return@forEach
+                }
+                missing.add(p.path)
+                logger.lifecycle("${p.path.padEnd(40)}  NO REPORT — exec data missing")
+                return@forEach
+            }
+            // the LAST LINE counter in the document is the root (module total)
+            var root: MatchResult? = null
+            for (m in lineCounter.findAll(xml.readText())) root = m
+            if (root == null) return@forEach
+            val missed = root.groupValues[1].toLong()
+            val covered = root.groupValues[2].toLong()
+            if (missed + covered == 0L) return@forEach
+            val rate = covered.toDouble() / (missed + covered)
+            val floor = coverageFloorOverride ?: (coverageFloors[relDirEarly] ?: 0.80)
+            totalM += missed
+            totalC += covered
+            analyzed++
+            val ok = rate + 1e-9 >= floor
+            if (!ok) failures.add("${p.path} (${String.format("%.1f", rate * 100)} % < floor ${String.format("%0f", floor * 100)} %)")
+            logger.lifecycle("${p.path.padEnd(40)}  ${String.format("%6.1f", rate * 100)} %   floor ${String.format("%3.0f", floor * 100)} %   ${if (ok) "ok" else "BELOW"}")
+        }
+        val inScope = subprojects.filter { p ->
+            p.name !in aggregatorNames && p.name !in outOfScope &&
+            rootProject.projectDir.toPath().relativize(p.projectDir.toPath()).toString().replace('\\', '/') !in tagGatedOnly
+        }.size
+        val aggRate = if (totalM + totalC > 0) totalC.toDouble() / (totalM + totalC) else 0.0
+        val aggFloor = coverageFloorOverride ?: coverageAggregateFloor
+        logger.lifecycle("${"AGGREGATE (${analyzed} of $inScope modules)".padEnd(40)}  ${String.format("%6.1f", aggRate * 100)} %   floor ${String.format("%3.0f", aggFloor * 100)} %   ${if (aggRate + 1e-9 >= aggFloor) "ok" else "BELOW"}")
+        if (analyzed == 0) throw GradleException("coverage-gate: no module reports found — run with -PenableCoverage=true and exec files in place")
+        if (missing.isNotEmpty()) {
+            throw GradleException("coverage-gate: exec data missing for ${missing.size} module(s): " + missing.joinToString(", "))
+        }
+        if (failures.isNotEmpty() || aggRate + 1e-9 < aggFloor) {
+            throw GradleException("coverage gate failed: " + failures.joinToString("; ") + if (aggRate + 1e-9 < aggFloor) " aggregate ${String.format("%.1f", aggRate * 100)} % < ${String.format("%0f", aggFloor * 100)} %" else "")
+        }
+        logger.lifecycle("coverage-gate: PASS")
+    }
+}
 
 // ── Maven Publish — for publishing to local repo or GitHub Packages ──
 val aggregatorNamesPub = setOf("mdb-distributed", "mdb-sql", "mdb-stat")

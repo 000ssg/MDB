@@ -16,3 +16,10 @@ doc/ARCHITECTURE.md.
 ### Test Count Home
 - README `Tests` badge (seed value from the last recorded run; refreshed by a
   fresh full-suite run in unify_0_2_0 Phase 4).
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+- Coverage policy: every test is `@EnabledIfSystemProperty("mdb.integration")`-gated — none runs in the normal (CI) run, so the gate skips this module in the normal run (tag-gated-only policy) and coverage is measured in the gated run. Ledger: doc/plans/coverage/WIP_COVERAGE.md.
