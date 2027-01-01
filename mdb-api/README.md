@@ -1,10 +1,15 @@
 # mdb-api — Core Interfaces and Value Types
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 49](https://img.shields.io/badge/tests-49-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 [![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Zero-dependency module defining all public contracts for the MDB system.
 
-> See [CODE_OVERVIEW.md](doc/CODE_OVERVIEW.md) for goals, component rationale, and known issues.
+> See [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) for component rationale and design decisions.
 No implementation code — only interfaces, records, enums, and exceptions.
 
 ## Interfaces

@@ -1,9 +1,14 @@
 # mdb-server-java — Pure Java MDB Server
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 150](https://img.shields.io/badge/tests-150-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 Drop-in replacement for the C++ `mdb-server` process. Same shared-memory + TCP + UDP protocols;
 no CMake or C++ toolchain required.
 
-> See [CODE_OVERVIEW.md](doc/CODE_OVERVIEW.md) for goals, component rationale, and known issues.
+> See [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) for component rationale and design decisions.
 
 ## Quick Start
 

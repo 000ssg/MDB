@@ -1,5 +1,6 @@
 package ssg.mdb.cache;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.*;
@@ -11,6 +12,38 @@ class ReadCacheTest {
             .withReadCacheMaxEntries(5)
             .withReadCacheMaxBytes(1000L)
             .withReadCacheTtlMs(500L);
+    }
+
+    @AfterEach
+    void restoreClasspathState() {
+        FragmentReadCache.restoreClockForTesting();
+    }
+
+    /**
+     * Pin test (unify_0_2_0 Phase 3): the TTL expiry branch is exercised with an
+     * injected clock, deterministically, 1 ms on each side of the deadline.
+     * The sleep-based {@code ttlEviction} remains as a real-time sanity check.
+     */
+    @Test
+    void ttlNotExpiredAtDeadlineMinusOneMs() {
+        final long[] now = {1_000_000L};
+        FragmentReadCache.setClockForTesting(() -> now[0]);
+        FragmentReadCache cache = new FragmentReadCache(
+            CacheConfig.defaults().withReadCacheTtlMs(100L));
+        cache.put("a", new byte[]{1}); // expireAt = 1_000_100
+        now[0] = 1_000_099L;
+        assertThat(cache.get("a")).isEqualTo(new byte[]{1});
+    }
+
+    @Test
+    void ttlExpiredAtDeadlinePlusOneMs() {
+        final long[] now = {1_000_000L};
+        FragmentReadCache.setClockForTesting(() -> now[0]);
+        FragmentReadCache cache = new FragmentReadCache(
+            CacheConfig.defaults().withReadCacheTtlMs(100L));
+        cache.put("a", new byte[]{1}); // expireAt = 1_000_100
+        now[0] = 1_000_101L;
+        assertThat(cache.get("a")).isNull();
     }
 
     @Test

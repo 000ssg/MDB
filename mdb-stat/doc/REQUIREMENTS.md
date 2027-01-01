@@ -35,3 +35,14 @@ This keeps dependencies explicit, makes wrapping optional, and avoids byte-code 
 ### Snapshot Consistency
 The snapshot is a best-effort read of all counters — no global lock is held. For monitoring
 dashboards this is sufficient; transactionally consistent snapshots are not a requirement.
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+(nested sub-modules — this aggregator owns their `doc/` tier)
+
+- mdb-stat/core: LINE floor 45 % (baseline 47.11 %).
+- mdb-stat/api: contract-only (no in-module tests) — the gate skips it.
+- Floors live in root `build.gradle.kts` `coverageFloors`; ledger: root `doc/plans/coverage/WIP_COVERAGE.md`.

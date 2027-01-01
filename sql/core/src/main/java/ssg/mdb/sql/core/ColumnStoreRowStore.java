@@ -292,7 +292,6 @@ public class ColumnStoreRowStore implements RowStore {
      * To keep it simple we rebuild the whole fragment on write.
      */
 
-    private static final int HEADER_SIZE = 4; // rowCount only; deleted bits follow separately
 
     /** Read row count from fragment data. */
     private int readRowCount(byte[] data) {

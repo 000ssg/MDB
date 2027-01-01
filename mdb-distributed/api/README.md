@@ -1,5 +1,10 @@
 # mdb-distributed/api — Public API
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 0](https://img.shields.io/badge/tests-0-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 Pure-Java interfaces, enums, and records that define the distributed layer's public contract.
 No implementation logic; no dependency on `mdb-core` or lower layers.
 

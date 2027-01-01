@@ -67,6 +67,45 @@ class DatabaseImplTest {
     }
 
     @Test
+    void testDropSnapshotWithData() throws MdbException {
+        db.createColumn("home", "calendar", "startDate");
+        byte[] data = new byte[200];
+        db.columnDataManager().writeColumn("home", "calendar", "startDate", data, 100);
+        db.createSnapshot("snap1");
+        db.columnDataManager().writeColumn("snap1", "home", "calendar", "startDate", data, 100);
+
+        db.dropSnapshot("snap1");
+
+        assertThat(db.snapshots()).isEmpty();
+        // only the live fragment remains
+        assertThat(store.store).hasSize(1);
+        assertThat(store.store.keySet().iterator().next().snapshot()).isEmpty();
+    }
+
+    @Test
+    void testDropDatabaseWithSnapshot() throws MdbException {
+        db.createColumn("home", "calendar", "startDate");
+        byte[] data = new byte[200];
+        db.columnDataManager().writeColumn("home", "calendar", "startDate", data, 100);
+        db.createSnapshot("snap1");
+        db.columnDataManager().writeColumn("snap1", "home", "calendar", "startDate", data, 100);
+
+        db.dropDatabase();
+
+        assertThat(db.snapshots()).isEmpty();
+        assertThat(db.namespaces()).isEmpty();
+        assertThat(store.store).isEmpty();
+    }
+
+    @Test
+    void testFragmentCountLiveAccessor() throws MdbException {
+        db.createColumn("home", "calendar", "startDate");
+        byte[] data = new byte[200];
+        db.columnDataManager().writeColumn("home", "calendar", "startDate", data, 100);
+        assertThat(db.fragmentCount("home", "calendar", "startDate")).isEqualTo(1);
+    }
+
+    @Test
     void testDbScan() throws MdbException {
         db.createColumn("home", "calendar", "startDate");
         db.createColumn("work", "contacts", "email");

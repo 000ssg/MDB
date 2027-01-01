@@ -112,3 +112,42 @@ the full `BigDecimal`.
 | `TIME` | `LONG` | epoch ms of day; SQL layer converts |
 | `TIMESTAMP` | `LONG` | epoch ms; SQL layer converts |
 | `BLOB` / `BINARY` / `VARBINARY` | `BYTE_ARRAY` | |
+
+## 8. Sub-modules
+
+### sql/api (contracts)
+
+| Type | Role |
+|------|------|
+| `RowStore` | CRUD by `(snapshot, ns, table, rowId)`: insertRow, readRow, updateRow, deleteRow, scanRows |
+| `RowScanResult` | Holds the list of decoded row arrays and their row IDs |
+| `SchemaView` | Read-only metadata: listNamespaces, listTables, listColumns, getTableDescriptor |
+| `SchemaEditor` | DDL: createTable, addColumn, dropColumn, renameColumn, dropTable |
+| `SqlTypeRegistry` | SQL type string (e.g. `"INTEGER"`) → `ColumnDescriptor` mapping |
+| `StreamIngester` | Append-only buffered ingest: `ingest(Object[])`, auto-flush on rowsPerFragment |
+
+### sql/core (implementations)
+
+| Type | Role |
+|------|------|
+| `ColumnStoreRowStore` | `RowStore` over `FragmentStore` + `TableDescriptorStore`; maps `rowId → (fragmentId, rowIndex)` |
+| `MdbSchemaView` | `SchemaView` backed by a `TableDescriptorStore` + filesystem walk |
+| `MdbSchemaEditor` | `SchemaEditor` that writes `TableDescriptor` JSON schemas |
+| `DefaultSqlTypeRegistry` | Maps: INTEGER→INT, BIGINT→LONG, FLOAT→DOUBLE, DECIMAL(p,s)→DECIMAL, VARCHAR(n)→TEXT, BOOLEAN→BOOLEAN, BLOB→BYTE_ARRAY, TIMESTAMP→LONG, etc. |
+| `BufferingStreamIngester` | Per-table lock; auto-flush at `rowsPerFragment`; prepends `_ts` (epoch ms) as first column |
+| DECIMAL encoding | Via `ColumnValueEncoder` (mdb-api): 3-segment comparable encoding — see [§6 DECIMAL Encoding](#6-decimal-encoding) |
+
+### sql/server (server-side utilities)
+
+| Type | Role |
+|------|------|
+| `RowIdEncoder` | Encode/decode `rowId ↔ (fragmentId, rowIndex, rowBits)`; bit layout: high bits = fragmentId, low `rowBits` bits = rowIndex |
+| `SchemaChangePublisher` | Wraps `SchemaEditor`; fires change events to registered `SchemaChangeListener`s |
+| `SchemaChangeListener` | Interface for schema change event subscribers |
+
+## 9. Test Suites
+
+- `ColumnStoreRowStoreTest` (sql/core) — insert/scan, readRow, update, delete, DECIMAL round-trip, multiple rows order, nonexistent row
+- `DecimalEncoderTest` (sql/core) — encode/decode, scale, overflow detection
+- `DefaultSqlTypeRegistryTest` (sql/core) — all SQL type mappings, unknown type
+- `RowIdEncoderTest` (sql/server) — encode/decode, row bits, fragment ID extraction

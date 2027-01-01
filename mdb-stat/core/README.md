@@ -1,5 +1,10 @@
 # mdb-stat-core — Implementations
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 33](https://img.shields.io/badge/tests-33-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 ## Key Classes
 
 | Class                      | Description                                                      |

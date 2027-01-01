@@ -1,5 +1,10 @@
 # mdb-distributed/core — Protocol and Coordination
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 14](https://img.shields.io/badge/tests-14-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 Implementation of the distributed protocol: wire framing, delta serialisation, master-side
 coordination, and remote-side channel management.
 

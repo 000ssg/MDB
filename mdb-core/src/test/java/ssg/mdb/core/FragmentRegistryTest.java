@@ -30,4 +30,18 @@ class FragmentRegistryTest {
         for (int i = 0; i < 5; i++) reg.register(new FragmentId("", "work", "contacts", "email", i));
         assertThat(reg.fragmentCount("", "work", "contacts", "email")).isEqualTo(5);
     }
+
+    @Test
+    void testUnregisterAll() {
+        var reg = new FragmentRegistry();
+        reg.register(new FragmentId("s1", "home", "calendar", "startDate", 0));
+        reg.register(new FragmentId("s1", "home", "calendar", "startDate", 1));
+        reg.register(new FragmentId("s1", "home", "calendar", "endDate", 0));
+
+        reg.unregisterAll("s1", "home", "calendar", "startDate");
+
+        assertThat(reg.fragmentIndices("s1", "home", "calendar", "startDate")).isEmpty();
+        // sibling column untouched
+        assertThat(reg.fragmentCount("s1", "home", "calendar", "endDate")).isEqualTo(1);
+    }
 }

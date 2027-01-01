@@ -79,3 +79,31 @@ A fixed offset of +1 from the data port was chosen because:
 `OPTIMISTIC_DELTA` is the default because it requires only one round trip (push + commit response)
 versus two for `TWO_PHASE_COMMIT` (prepare + commit). `TWO_PHASE_COMMIT` is available for
 workloads that require all-or-nothing atomicity across nodes at the cost of higher latency.
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+(nested sub-modules — this aggregator owns their `doc/` tier)
+
+- mdb-distributed/core: LINE floor 20 % (baseline 22.51 % — server-side tests are tag-gated).
+- mdb-distributed/server: tag-gated-only (`@Tag("integration")`) — no floor in the normal run; measured in the gated run.
+- mdb-distributed/api: contract-only (no in-module tests) — the gate skips it.
+- Floors live in root `build.gradle.kts` `coverageFloors`; ledger: root `doc/plans/coverage/WIP_COVERAGE.md`.
+
+---
+
+## Commit: unify_0_2_0 Phase 4 — testing (2026-12-31)
+
+### Changes
+(nested sub-modules — this aggregator owns their `doc/` tier)
+
+- Dual-reactor run consistency: the pure-Java cluster suite in `server/`
+  (`@Tag("integration")`) was run by default in Maven but excluded in Gradle.
+  Maven surefire now excludes it by default (root `surefire.excludedGroups`
+  property, `-Pintegration` opt-in) and Gradle gains the mirror opt-in
+  `-PincludeIntegration=true` — both reactors run the same test set in the
+  normal run. Both gated opt-ins verified: 32 run / 2 skip (the
+  `CppMasterInteropTest` methods, additionally property-gated).
+- Run policy documented in `README.md` (Test Run Policy section).

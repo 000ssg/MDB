@@ -54,3 +54,15 @@ The three-layer split follows the same principle as the existing mdb-* modules:
   delegates to `mdb-tx` if wired in.
 - **Index-accelerated JOINs** — future; MDB binary search is predicate-push only (min/max range on structured fragments).
 - **Column statistics / query cost estimation** — future; no histogram or NDV support yet.
+
+---
+
+## Commit: unify_0_2_0 Phase 3 — coverage policy (2026-12-31)
+
+### Changes
+(nested sub-modules — this aggregator owns their `doc/` tier)
+
+- sql/core: LINE floor 55 % (baseline 55.13 %).
+- sql/server: LINE floor 5 % (baseline 8.11 % — 37-line module; `RowIdEncoder` round-trips tested).
+- sql/api: contract-only (no in-module tests) — the gate skips it like a 0/0 module.
+- Floors live in root `build.gradle.kts` `coverageFloors`; ledger: root `doc/plans/coverage/WIP_COVERAGE.md`.

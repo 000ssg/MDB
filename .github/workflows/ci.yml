@@ -1,15 +1,44 @@
 # MDB — CI/CD Pipeline
-# Builds, tests, and validates all modules with coverage gates.
+# Builds, tests, and validates all modules with a real coverage gate.
 #
-# Build strategy:
-#   • Gradle handles everything: compile + unit tests + JaCoCo coverage reports
-#   • Maven coverage gate for aggregated JaCoCo reports
-#   • Integration tests (tagged @Tag("integration")) are excluded from CI
-#     across both Gradle and Maven — they require native build or multi-process clusters
-#
-# Conditional execution:
-#   Set `skip-coverage` label on PR to skip coverage gate
-#   Set `run-windows` label on PR to enable slow Windows build (disabled by default)
+# Build strategy (build-once, test per platform):
+#   • build (ubuntu-24.04): ONE dependency download + ONE full compile per
+#     pipeline run. The job is the ONLY Maven Central client this run —
+#     parallel per-job downloads are what trip the HTTP 429 rate limit.
+#     It primes the shared OS-agnostic warm cache (modules-2,
+#     build-cache-1, wrapper), then resolves the two configurations that
+#     `classes`/`testClasses` do not touch (lego-flow D-33/D-34): the
+#     JaCoCo agent jar (`primeJacocoAgent` — registered only with
+#     -PenableCoverage=true, the standard plugin's attach mode) and every
+#     module's test RUNTIME classpath (`resolveTestRuntime` —
+#     testRuntimeOnly deps like junit-platform-launcher are not pulled
+#     by any compile task)
+#   • test / test-macos / test-windows: TEST ONLY. Compile outputs
+#     restore FROM-CACHE from the build job; no dependency downloads.
+#     Test tasks are never stored in or restored from the build cache
+#     (`outputs.cacheIf { false }` in build.gradle.kts), so every job
+#     runs the suite live — no `clean`/`--rerun-tasks` needed. The
+#     normal run carries the same test set as Maven (tag-gated
+#     integration/benchmark tests stay excluded — opt-in, see
+#     AGENTS.md "Running Integration Tests"). Ubuntu is the always-on
+#     platform; macOS/Windows are ON-DEMAND via labels
+#   • coverage-gate: the REAL gate — runs the suite with the JaCoCo agent
+#     attached (-PenableCoverage=true) and enforces per-module LINE floors
+#     (80 % default, ratcheted baselines in root build.gradle.kts
+#     `coverageFloors`) + aggregate floor; missing exec data hard-fails.
+#     `native/` (C++), `mdb-demos`, and integration/benchmark-tagged tests
+#     are out of scope (ledger: doc/plans/coverage/WIP_COVERAGE.md)
+#   • Checkout line endings are pinned LF by .gitattributes — a CRLF
+#     checkout changes the warm-cache key (hashFiles) AND every
+#     build-cache input hash, defeating the whole warm cache on Windows
+
+# Conditional execution (label policy):
+#   Set `run-coverage` label on PR to enable the coverage gate (disabled
+#   by default; runs automatically on push to master/productize)
+#   Set `run-macos` label on PR to enable the macOS test run (disabled by
+#   default; ubuntu is the always-on platform)
+#   Set `run-windows` label on PR to enable the Windows test run
+#   (disabled by default)
 
 name: CI
 
@@ -19,15 +48,22 @@ on:
   pull_request:
     branches: [master, productize]
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
+  # ──────────────────────────────────────────────
+  # 0. Build once — compile every module exactly once per run and prime
+  #    the shared warm cache for the test jobs. Compile-only: a build
+  #    error fails ONCE here instead of 3-4 times across the matrix.
+  #    -PenableCoverage=true is REQUIRED on this invocation: it applies
+  #    the standard JaCoCo plugin (attach mode), which is where the
+  #    primeJacocoAgent tasks are registered.
+  # ──────────────────────────────────────────────
   build:
-    name: "Build & Test (${{ matrix.os }}, Java ${{ matrix.java }})"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-        java: [25]
-      fail-fast: false
+    name: "Build (compile once, shared warm cache)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -38,37 +74,225 @@ jobs:
         with:
           java-version: "25"
           distribution: "temurin"
-          cache: gradle
 
-      - name: Cache Gradle user home
-        uses: actions/cache@v4
+      # Shared warm cache (OS-agnostic — pure-JVM content):
+      #   modules-2     — Maven Central artifacts (the HTTP 429 surface):
+      #                   every module's compile AND test-runtime classpath
+      #   build-cache-1 — compile outputs keyed by input hash: every
+      #                   platform's compile tasks restore FROM-CACHE
+      #                   instead of recompiling (org.gradle.caching=true).
+      #                   The key is only portable across OSes if the
+      #                   checkout bytes are identical — .gitattributes
+      #                   pins eol=lf.
+      #   wrapper       — the Gradle distribution (previously
+      #                   re-downloaded by every job on every run)
+      - name: Cache Gradle warm cache (deps + build outputs + wrapper)
+        uses: actions/cache@v5
         with:
-          path: ~/.gradle/caches
-          key: ${{ runner.os }}-gradle-caches-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties') }}
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-caches-
+            mdb-gradle-warm-v2-
+          # CROSS-OS — why this flag and the v2 key prefix:
+          # actions/cache matches entries by a `version` that hashes the
+          # archive tool (which differs per runner OS) + the cached
+          # paths. With the default (enableCrossOsArchive: false) an
+          # entry whose version differs from the runner's is "identified
+          # as a unique cache" and never restored — a windows-latest
+          # runner can never see the cache this ubuntu job saves (macos
+          # can: POSIX runners share the archive tool). Run
+          # 143474622633 measured the consequence: windows 2m34s, 64/64
+          # tasks executed (re-download + full recompile) vs 37s on
+          # ubuntu, 32+32 from cache. No tests were skipped — the same
+          # 14 :test tasks ran live on every platform, the suite simply
+          # ran cold. The PEX run 143392711372 shows the identical miss
+          # (windows 98/98 re-executed).
+          # `enableCrossOsArchive: true` lifts the version restriction
+          # for hosted runners, which carry the tools cross-OS archives
+          # need (Windows ships tar; zstd is preinstalled).
+          # Key prefix v1 → v2: the v1 pool is MIXED-FORMAT — that
+          # run's windows job saved a windows-native entry for the same
+          # key alongside this job's POSIX one — and a failed restore
+          # hard-fails the action (no no-cache fallback), so the pool
+          # starts fresh under cross-OS semantics. One-time cost: the
+          # next run's cold build.
+          enableCrossOsArchive: true
 
-      - name: Compile and run unit tests
-        run: ./gradlew clean compileJava test --rerun-tasks --no-daemon
+      - name: Compile all modules + resolve test-runtime deps (retry on Maven Central 429)
+        # The ONLY job expected to download dependencies. `classes
+        # testClasses` primes the compile classpaths + build cache;
+        # `primeJacocoAgent` + `resolveTestRuntime` (root build.gradle.kts)
+        # resolve the JaCoCo agent jar and every module's TEST RUNTIME
+        # classpath, so no test job ever downloads anything.
+        #
+        # 429 RETRY (exponential backoff): one 429 makes Gradle disable
+        # the whole Maven repository for that build, so each attempt
+        # converges on the small remainder and succeeds as soon as the
+        # window lifts; attempts land at ~0/1.5/4.5/10.5/22.5 min inside
+        # the 40-min deadline. The version-range resolution transient
+        # (a throttled maven-metadata.xml fetch reports "Could not find
+        # any matches" with NO 429 in the log) is a disguised 429 and
+        # retries too. The resolve phase runs SERIALIZED
+        # (--max-workers=1, its own invocation): parallel project
+        # resolutions are a download burst that trips the limit on its
+        # own. Non-429 failures fail immediately (a real compile error
+        # is never retried).
+        run: |
+          set -o pipefail
+          attempt=1
+          max=5
+          start=$(date +%s)
+          deadline=2400
+          backoff=90
+          while [ $attempt -le $max ]; do
+            if [ $(( $(date +%s) - start )) -gt $deadline ]; then
+              echo "ERROR: build retry deadline (40m) exceeded; aborting"
+              exit 1
+            fi
+            echo "Build-once attempt $attempt of $max"
+            if ./gradlew classes testClasses primeJacocoAgent -PenableCoverage=true --parallel --continue --no-daemon 2>&1 | tee compile-attempt-$attempt.log; then
+              if ./gradlew resolveTestRuntime --max-workers=1 --no-daemon 2>&1 | tee resolve-attempt-$attempt.log; then
+                exit 0
+              fi
+            fi
+            if grep -qE "status code 429|Too Many Requests|HTTP 429|Could not find any matches for .* as no versions of .* are available" "compile-attempt-$attempt.log" 2>/dev/null || grep -qE "status code 429|Too Many Requests|HTTP 429|Could not find any matches for .* as no versions of .* are available" "resolve-attempt-$attempt.log" 2>/dev/null; then
+              if [ $attempt -ge $max ]; then
+                echo "ERROR: still rate-limited after $max attempts (Maven Central HTTP 429)"
+                exit 1
+              fi
+              echo "Maven Central rate limiting (HTTP 429) detected; retrying in ${backoff}s..."
+              sleep $backoff
+              backoff=$((backoff * 2))
+            else
+              echo "Build failed without rate-limit signature; not retrying"
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+          done
+          echo "ERROR: build-once still failing after $max attempts (Maven Central HTTP 429)"
+          exit 1
+        env:
+          CI: true
+
+      - name: Upload compile logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-logs
+          path: |
+            compile-attempt-*.log
+            resolve-attempt-*.log
+          retention-days: 7
+
+  # ──────────────────────────────────────────────
+  # 1. Test — ubuntu is the always-on platform. TEST ONLY: compiles
+  #    restore FROM-CACHE from the build job; the suite always runs live
+  #    (Test tasks never enter the build cache).
+  # ──────────────────────────────────────────────
+  test:
+    name: "Test (ubuntu-24.04, Java 25)"
+    runs-on: ubuntu-24.04
+    needs: [build]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Cache Gradle warm cache (deps + build outputs + wrapper)
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
+
+      - name: Run unit tests
+        # No `clean`, no `--rerun-tasks`: Test tasks are never restored
+        # from the build cache (outputs.cacheIf { false } in
+        # build.gradle.kts), so the suite always runs live here.
+        run: ./gradlew test --parallel --no-daemon
         env:
           CI: true
 
       - name: Upload test results
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
-          name: test-results-${{ matrix.os }}
+          name: test-results-ubuntu
           path: "**/build/reports/tests/test/index.html"
           retention-days: 30
 
+  # ──────────────────────────────────────────────
+  # 1a. macOS test run — ON-DEMAND (run-macos label).
+  # ──────────────────────────────────────────────
+  test-macos:
+    name: "Test (macos-latest, Java 25)"
+    runs-on: macos-latest
+    needs: [build]
+    if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-macos') }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Cache Gradle warm cache (deps + build outputs + wrapper)
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
+
+      - name: Run unit tests
+        run: ./gradlew test --parallel --no-daemon
+        env:
+          CI: true
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-results-macos
+          path: "**/build/reports/tests/test/index.html"
+          retention-days: 30
 
   # ──────────────────────────────────────────────
-  # 1b. Windows Build (opt-in via label, disabled by default — 2× slower)
-  #     Activate on PR by adding the 'run-windows' label.
-  #     Native IPC tests (C++ server) are already gated by system property.
+  # 1b. Windows test run — ON-DEMAND (run-windows label, disabled by
+  #     default). Restores the ubuntu-primed warm cache cross-OS
+  #     (enableCrossOsArchive, v2 pool — see the `build` job), so it
+  #     compiles FROM-CACHE like the other platforms.
   # ──────────────────────────────────────────────
-  build-windows:
-    name: "Build & Test (windows-latest, Java 25)"
+  test-windows:
+    name: "Test (windows-latest, Java 25)"
     runs-on: windows-latest
+    needs: [build]
     if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-windows') }}
 
     steps:
@@ -80,38 +304,53 @@ jobs:
         with:
           java-version: "25"
           distribution: "temurin"
-          cache: gradle
 
-      - name: Cache Gradle user home
-        uses: actions/cache@v4
+      - name: Cache Gradle warm cache (deps + build outputs + wrapper)
+        uses: actions/cache@v5
         with:
-          path: ~/.gradle/caches
-          key: ${{ runner.os }}-gradle-caches-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties') }}
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-caches-
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
 
-      - name: Download Gradle wrapper
-        run: .\gradlew.bat help --no-daemon
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.readTimeout=60000"
-
-      - name: Compile and run unit tests
-        run: .\gradlew.bat clean compileJava test --rerun-tasks --no-daemon
+      - name: Run unit tests
+        run: .\gradlew.bat test --parallel --no-daemon
         env:
           CI: true
 
       - name: Upload test results
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: test-results-windows
           path: "**/build/reports/tests/test/index.html"
           retention-days: 30
 
+  # ──────────────────────────────────────────────
+  # 2. Coverage Gate — REAL gate. Runs automatically on push to
+  #    master/productize, or on PR with the `run-coverage` label.
+  #    The JaCoCo agent attaches only for this run (-PenableCoverage=true);
+  #    normal test jobs pay zero instrumentation cost. `jacocoCoverageGate`
+  #    fails the job if ANY in-scope module is below its LINE floor
+  #    (per-module `coverageFloors`, 80 % default) or the aggregate floor,
+  #    and hard-fails when exec data is missing. `native/` (C++),
+  #    `mdb-demos`, and integration/benchmark-tagged tests are out of
+  #    scope. Test tasks are never restored from the build cache, so the
+  #    agent always runs and the exec files are always written — no
+  #    `clean`/`--rerun-tasks`.
+  # ──────────────────────────────────────────────
   coverage-gate:
     name: "Coverage Gate"
-    runs-on: ubuntu-latest
-    needs: build
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-coverage') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [build]
+    if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-coverage')) }}
 
     steps:
       - name: Checkout repository
@@ -122,16 +361,31 @@ jobs:
         with:
           java-version: "25"
           distribution: "temurin"
-          cache: maven
 
-      - name: Generate aggregate JaCoCo coverage report
-        run: mvn -B verify -Pjacoco-coverage
+      - name: Cache Gradle warm cache (deps + build outputs + wrapper)
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
+
+      - name: Run tests with JaCoCo and enforce the coverage gate
+        run: ./gradlew test -PenableCoverage=true jacocoTestReport jacocoCoverageGate --no-daemon
         env:
           CI: true
 
-      - name: Upload JaCoCo report
-        uses: actions/upload-artifact@v5
+      - name: Upload JaCoCo reports
+        uses: actions/upload-artifact@v6
+        if: always()
         with:
-          name: jacoco-report
-          path: target/site/jacoco-aggregate/
+          name: jacoco-reports
+          path: "**/build/reports/jacoco/"
           retention-days: 30

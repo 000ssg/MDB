@@ -36,3 +36,4 @@ for ((projectName, projectDir) in nestedModules) {
     include(projectName)
     project(":$projectName").projectDir = file(projectDir)
 }
+include("mdb-demos")

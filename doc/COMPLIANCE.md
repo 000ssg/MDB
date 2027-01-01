@@ -1,114 +1,24 @@
-# MDB Server Compliance Report
+# MDB Compliance — Index
 
-Updated automatically on each commit. Last run: 2026-06-20
+Per-module compliance detail lives in the module that owns the spec surface;
+this file is the index.
 
-## Server Variants Under Test
+| Spec surface | Compliance home | What it covers |
+|--------------|-----------------|----------------|
+| Server wire protocol (commands 0-16) + structured/partial fragments | [mdb-server-java/doc/COMPLIANCE.md](mdb-server-java/doc/COMPLIANCE.md) | Feature matrix across the 7 server variants (4 Java, 3 C++), proven by `ServerComplianceTest` |
+| Shared memory segment layout | [mdb-shmem/doc/COMPLIANCE.md](mdb-shmem/doc/COMPLIANCE.md) | Byte layout ↔ `native/include/shmem_layout.h` mirror, guarded by `ShmemLayoutTest` |
+| Distributed protocol (commands 20-29) | [mdb-distributed/doc/COMPLIANCE.md](mdb-distributed/doc/COMPLIANCE.md) | Command coverage in Java master/remote and C++ master, proven by the distributed test suites |
 
-| ID | Variant | Transport | Test Class |
-|----|---------|-----------|------------|
-| JAVA_INMEM | Java in-memory | Direct call | ServerComplianceTest |
-| JAVA_TCP | Java TCP | TCP socket | ServerComplianceTest |
-| JAVA_UDP | Java UDP | UDP datagram | ServerComplianceTest.UdpFeatures |
-| JAVA_SHMEM | Java Shmem | Shared memory | ServerComplianceTest |
-| CPP_TCP | C++ TCP | TCP socket | @EnabledIfSystemProperty(named="mdb.integration") |
-| CPP_UDP | C++ UDP | UDP datagram | @EnabledIfSystemProperty(named="mdb.integration") |
-| CPP_SHMEM | C++ Shmem | Shared memory | @EnabledIfSystemProperty(named="mdb.integration") |
+## Test Run Policy
 
-To run with C++ variants enabled:
-
-```bash
-mvn test -pl mdb-server-java -Dtest=ServerComplianceTest \
-    -Dmdb.integration=true \
-    -Dmdb.server.path=$(pwd)/native/build/mdb-server
-```
-
-## Feature Compliance Matrix
-
-| Feature | JAVA_INMEM | JAVA_TCP | JAVA_UDP | JAVA_SHMEM | CPP_TCP | CPP_UDP | CPP_SHMEM |
-|---------|------------|----------|----------|------------|---------|---------|-----------|
-| LOAD/SAVE | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| DELETE/EXISTS | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| CMD_COMMIT_TX | ✓ (file) | ✓ | ✗ | ✓ | ✓* | ✗ | ✓* |
-| CMD_ROLLBACK_TX | ✓ (file) | ✓ | ✗ | ✓ | ✓* | ✗ | ✓* |
-| _temp skip on commit | ✓ | ✓ | N/A | ✓ | ✓* | N/A | ✓* |
-| Partial fragment (.pfrag) receive | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| .pfrag auto-encode on send | N/A | N/A | ✓ (Java client) | N/A | N/A | ✗ | N/A |
-| Fragment search (CMD_SEARCH_FRAGMENTS) | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| Capabilities (CMD_CAPABILITIES) | N/A | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| CAP_STRUCTURED (0x01) | N/A | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| CAP_DATA_TYPES (0x02) | N/A | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| Structured fragments (save+load) | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| Distributed cmds (coord port only) | N/A | N/A | N/A | N/A | N/A | N/A | N/A |
-| Dist cmd on data port → err 99 | N/A | ✓ | N/A | N/A | ✓* | N/A | ✓* |
-| Vacuum | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| Cascade delete | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-| Delta snapshots | ✓ | ✓ | ✓ | ✓ | ✓* | ✓* | ✓* |
-
-\* requires `mdb.integration=true` and C++ binary built via `cd native && cmake .. && make -j4`
-
-## Test Class Location
-
-`mdb-server-java/src/test/java/ssg/mdb/server/ServerComplianceTest.java`
-
-The test lives in `mdb-server-java` (not `mdb-ipc`) because `mdb-server-java` depends on
-`mdb-ipc`, not the other way around. Placing it in `mdb-server-java` lets the test use
-`JavaMdbServer`, `JavaMdbServerThread`, `InMemoryFragmentStore`, `TcpFragmentStore`,
-`UdpFragmentStore`, and `ShmemFragmentStore` all from the same classpath.
-
-## Running Tests
-
-```bash
-# All non-integration compliance tests (always runs; no C++ required)
-mvn test -pl mdb-server-java -Dtest=ServerComplianceTest
-
-# With C++ variants
-mvn test -pl mdb-server-java -Dtest=ServerComplianceTest \
-    -Dmdb.integration=true \
-    -Dmdb.server.path=$(pwd)/native/build/mdb-server
-```
-
-## Test Results (last run)
-
-```
-<populated by mvn test output>
-```
-
-Example expected output (all non-integration tests passing):
-
-```
-[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
-```
-
-## Notable Behavioural Differences
-
-### cpp-udp vs java-udp: partial fragment encoding
-
-`java-udp` (`UdpFragmentStore`) automatically encodes sparse structured fragments as
-`.pfrag` partial fragments before transmission when fewer than 25% of rows are modified
-(`PartialFragmentDecider.PARTIAL_THRESHOLD = 0.25`). This keeps transmissions within
-the macOS 9 KB UDP datagram limit for large columns.
-
-`cpp-udp` does not implement this optimization — the C++ client always sends the full
-fragment. For large columns with sparse updates, callers must either pre-fragment or use
-`cpp-tcp` instead.
-
-### UDP has no transaction support
-
-Neither `java-udp` nor `cpp-udp` exposes `CMD_COMMIT_TX` or `CMD_ROLLBACK_TX`. Transactions
-require `TcpFragmentStore` (via `TcpServerTransactionManager`) or `ShmemFragmentStore`
-(via `ShmemServerTransactionManager`).
-
-### Distributed commands return error 99 on data ports
-
-Any command in the range 20-29 (`CMD_PUSH_DELTA` … `CMD_SYNC_NOTIFY`) sent to a regular
-data port (TCP, UDP, or shmem) returns error code 99. These commands are handled exclusively
-by the dedicated coordination port (`DistributedServer --coord-port` in C++,
-`RemoteNodeAcceptor coordPort` in Java).
-
-## Change History
-
-| Commit | Change | Compliance Impact |
-|--------|--------|-------------------|
-| (this commit) | Add ServerComplianceTest, C++ UDP to benchmark matrix, doc/COMPLIANCE.md | ✓ All Java variants covered; C++ variants gated behind mdb.integration |
-| 9b5a3b0 | C++ 2PC handlers, CAP_PARTIAL_FRAGMENT | ✓ All C++ variants now return 99 for dist cmds |
-| a84198d | Java 2PC, _temp verify | ✓ Java variants verified |
+- Normal `mvn test` / `./gradlew test` runs the same test set in both
+  reactors: the non-integration compliance tests (Java variants, in-process).
+  Gated suites are excluded by tag/property in both builds:
+  - `@Tag("integration")` (distributed cluster, mdb-distributed/server) —
+    gated run: `mvn test -Pintegration` /
+    `./gradlew test -PincludeIntegration=true`.
+  - `@EnabledIfSystemProperty("mdb.integration")` — C++ variants require a
+    native build plus `-Dmdb.integration=true` and `-Dmdb.native.path=...` /
+    `-Dmdb.server.path=...` (see root `AGENTS.md` → Running Integration Tests).
+  - `@Tag("benchmark")` + `mdb.benchmark` — gated run: `mvn test -Pbenchmark`
+    / `-Dmdb.benchmark=true`.

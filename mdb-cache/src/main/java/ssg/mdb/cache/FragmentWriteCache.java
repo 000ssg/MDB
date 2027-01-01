@@ -1,7 +1,6 @@
 package ssg.mdb.cache;
 
 import ssg.mdb.api.Fragment;
-import ssg.mdb.api.FragmentId;
 import ssg.mdb.api.FragmentStore;
 import ssg.mdb.api.MdbException;
 import ssg.mdb.cache.events.FragmentFlushEvent;

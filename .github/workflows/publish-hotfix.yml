@@ -1,5 +1,5 @@
 # MDB — On-Demand Hotfix Publishing
-# Accumulate fixes on release-v0.1.0-fix without version bumps.
+# Accumulate fixes on release-v0.2.0-fix without version bumps.
 # When ready: bump version, trigger this workflow to publish.
 
 name: Publish Hotfix
@@ -8,14 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'Release branch (e.g. release-v0.1.0-fix)'
+        description: 'Release branch (e.g. release-v0.2.0-fix)'
         required: true
-        default: 'release-v0.1.0-fix'
+        default: 'release-v0.2.0-fix'
       version:
-        description: 'Release version to publish (e.g. 0.1.1)'
+        description: 'Release version to publish (e.g. 0.2.1)'
         required: true
       tag_name:
-        description: 'Git tag to create (e.g. v0.1.1)'
+        description: 'Git tag to create (e.g. v0.2.1)'
         required: true
 
 jobs:

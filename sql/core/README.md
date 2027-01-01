@@ -1,5 +1,10 @@
 # sql/core — SQL Engine Bridge Implementation
 
+![Java 25](https://img.shields.io/badge/Java-25-blue?logo=openjdk)
+![Version 0.2.0-SNAPSHOT](https://img.shields.io/badge/version-0.2.0-SNAPSHOT-orange)
+![Tests 30](https://img.shields.io/badge/tests-30-brightgreen)
+![License MIT](https://img.shields.io/badge/license-MIT-green)
+
 [![Java](https://img.shields.io/badge/Java-25+-orange.svg)]()
 
 Implements the `sql/api` interfaces using MDB's `FragmentStore`, `TableDescriptorStore`,

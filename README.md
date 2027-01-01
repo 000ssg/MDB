@@ -5,7 +5,7 @@
 [![Gradle](https://img.shields.io/badge/Gradle-9.6.1-green.svg)]()
 [![C++](https://img.shields.io/badge/C++-20-purple.svg)]()
 [![CMake](https://img.shields.io/badge/CMake-3.20+-lightgrey.svg)]()
-[![Tests](https://img.shields.io/badge/Java_tests-69-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Java_tests-462-brightgreen.svg)]()
 [![Version](https://img.shields.io/badge/Version-0.2.0-SNAPSHOT-blue.svg)]()
 [![C++ Tests](https://img.shields.io/badge/C++_tests-58-brightgreen.svg)]()
 
@@ -163,7 +163,7 @@ store.delete(id);
 System.out.println(store.exists(id)); // false
 ```
 
-For a complete runnable example, see `docs/samples/Level1_PlainFragments.java`.
+For a complete runnable example, see `doc/samples/Level1_PlainFragments.java`.
 
 ### Level 2 — Structured fragments (min/max, row counts, row flags)
 
@@ -186,7 +186,7 @@ FragmentSearchRequest req = new FragmentSearchRequest("_live", "demo", "contacts
 List<Long> fragmentIds = store.searchFragments(req);
 ```
 
-For a complete runnable example, see `docs/samples/Level2_StructuredFragments.java`.
+For a complete runnable example, see `doc/samples/Level2_StructuredFragments.java`.
 
 ### Level 3 — Transactions (optimistic concurrency)
 
@@ -208,7 +208,7 @@ try {
 }
 ```
 
-For a complete runnable example, see `docs/samples/Level3_Transactions.java`.
+For a complete runnable example, see `doc/samples/Level3_Transactions.java`.
 
 ### Level 4 — Column types and table descriptors
 
@@ -227,7 +227,7 @@ fileStore.tableDescriptorStore().save("demo", td);
 // The server will reject null values for non-nullable columns on commit
 ```
 
-For a complete runnable example, see `docs/samples/Level4_TypedColumns.java`.
+For a complete runnable example, see `doc/samples/Level4_TypedColumns.java`.
 
 ### Level 5 — Full CRM example (self-referencing schema + concurrent writers)
 
@@ -245,7 +245,7 @@ for (Fragment f : gen.generateDeals(500, 100))  store.save(f);
 // Run concurrent updates from 2 threads, then query by name range
 ```
 
-For the complete self-contained program, see `docs/samples/Level5_CrmDatabase.java`.
+For the complete self-contained program, see `doc/samples/Level5_CrmDatabase.java`.
 
 ---
 
@@ -346,10 +346,16 @@ Both server implementations (C++ `mdb-server` and Java `mdb-server-java`) expose
 
 ## Documentation
 
-- [Code Overview](docs/CODE_OVERVIEW.md) — goals, module structure, component rationale, design decisions, inconsistencies found
-- [Architecture](doc/ARCHITECTURE.md) — module dependencies, shared memory layout, component design
+- [Architecture](doc/ARCHITECTURE.md) — goals, layered design, shared memory layout, design decisions, known issues
+- [Compliance (index)](doc/COMPLIANCE.md) — per-module spec compliance: [server variants](mdb-server-java/doc/COMPLIANCE.md), [shmem layout](mdb-shmem/doc/COMPLIANCE.md), [distributed protocol](mdb-distributed/doc/COMPLIANCE.md)
 - [Data Flow](doc/DATA_FLOW.md) — per-mode sequence diagrams for all 4 combinations
-- [Requirements](doc/REQUIREMENTS.md) — design decisions and requirement tracking
+- [Fragment Format](doc/FRAGMENT_FORMAT.md) — binary layout of `.frag`/`.sfrag`/`.pfrag`/`.pack` files
+- [Distributed Protocol](doc/DISTRIBUTED.md) — commands 20-29, wire format, 2PC flows, C++ vs Java master
+- [Transactions](doc/TRANSACTIONS.md) — optimistic concurrency design
+- [Caching](doc/CACHING.md) — write-behind + read LRU design
+- [Documentation Principles](doc/DOCUMENTATION_PRINCIPLES.md) — doc tiering, ownership, and verification rules
+- [Requirements](doc/REQUIREMENTS.md) — design decisions and requirement tracking (append-only)
+- [Sample Programs](doc/samples/README.md) — runnable Level 1-5 tutorial programs
 - [CLAUDE.md](CLAUDE.md) — development guide
 - [Release Procedure](doc/RELEASE_PROCEDURE.md) — step-by-step guide for releasing new versions
 
@@ -359,17 +365,21 @@ Both server implementations (C++ `mdb-server` and Java `mdb-server-java`) expose
 |--------|--------|-------------|
 | mdb-api | [README](mdb-api/README.md) | [Architecture](mdb-api/doc/ARCHITECTURE.md) |
 | mdb-core | [README](mdb-core/README.md) | [Architecture](mdb-core/doc/ARCHITECTURE.md) |
-| mdb-shmem | [README](mdb-shmem/README.md) | [Architecture](mdb-shmem/doc/ARCHITECTURE.md) |
+| mdb-shmem | [README](mdb-shmem/README.md) | [Architecture](mdb-shmem/doc/ARCHITECTURE.md) + [Compliance](mdb-shmem/doc/COMPLIANCE.md) |
 | mdb-compression | [README](mdb-compression/README.md) | [Architecture](mdb-compression/doc/ARCHITECTURE.md) |
 | mdb-jni | [README](mdb-jni/README.md) | [Architecture](mdb-jni/doc/ARCHITECTURE.md) |
 | mdb-ipc | [README](mdb-ipc/README.md) | [Architecture](mdb-ipc/doc/ARCHITECTURE.md) |
-| mdb-cache | [README](mdb-cache/README.md) | — |
+| mdb-cache | [README](mdb-cache/README.md) | [Architecture](mdb-cache/doc/ARCHITECTURE.md) |
 | mdb-tx | [README](mdb-tx/README.md) | [Architecture](mdb-tx/doc/ARCHITECTURE.md) |
-| mdb-server-java | [README](mdb-server-java/README.md) | — |
+| mdb-server-java | [README](mdb-server-java/README.md) | [Architecture](mdb-server-java/doc/ARCHITECTURE.md) + [Compliance](mdb-server-java/doc/COMPLIANCE.md) |
+| mdb-stat | [README](mdb-stat/README.md) | [Architecture](mdb-stat/doc/ARCHITECTURE.md) |
+| mdb-distributed | [README](mdb-distributed/README.md) | [Architecture](mdb-distributed/doc/ARCHITECTURE.md) + [Compliance](mdb-distributed/doc/COMPLIANCE.md) |
+| sql (aggregator) | [README](sql/README.md) | [Architecture](sql/doc/ARCHITECTURE.md) |
+| mdb-demos | [README](mdb-demos/README.md) | [Architecture](mdb-demos/doc/ARCHITECTURE.md) |
 | native (C++) | [README](native/README.md) | [Architecture](native/doc/ARCHITECTURE.md) |
-| sql/api | [README](sql/api/README.md) | — |
-| sql/core | [README](sql/core/README.md) | — |
-| sql/server | [README](sql/server/README.md) | — |
-| `sql/doc/MDB_EXTENSION.md` | [MDB_EXTENSION](sql/doc/MDB_EXTENSION.md) | Original SQL bridge extension plan with implementation notes |
-| `sql/doc/ARCHITECTURE.md` | [Architecture](sql/doc/ARCHITECTURE.md) | SQL bridge architecture: module deps, row ID convention, DECIMAL encoding, data flows |
-| `sql/doc/REQUIREMENTS.md` | [Requirements](sql/doc/REQUIREMENTS.md) | SQL bridge requirements, design decisions, and rationale |
+
+Nested sub-modules (`sql/api`, `sql/core`, `sql/server`, `mdb-stat/api`,
+`mdb-stat/core`, `mdb-distributed/api`, `mdb-distributed/core`,
+`mdb-distributed/server`) carry README + AGENTS in their own directory; the
+aggregator owns their `doc/` tier. The original SQL bridge extension plan is
+[sql/doc/plans/MDB_EXTENSION.md](sql/doc/plans/MDB_EXTENSION.md).

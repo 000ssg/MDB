@@ -3,6 +3,7 @@ package ssg.mdb.cache;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 /**
  * LRU fragment read cache with byte-size cap and TTL eviction.
@@ -10,6 +11,18 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>Thread-safe via synchronization on {@code this}.
  */
 public final class FragmentReadCache {
+
+    /**
+     * Clock seam for deterministic TTL tests (unify_0_2_0 Phase 3 pin tests).
+     * A {@code Thread.sleep} stimulus is only a LOWER bound on elapsed time and
+     * flips the expiry branch under CI load; pin tests inject the clock instead.
+     * Tests must call {@link #restoreClockForTesting()} after use.
+     */
+    static volatile LongSupplier clock = System::currentTimeMillis;
+
+    static void setClockForTesting(LongSupplier c) { clock = c; }
+
+    static void restoreClockForTesting() { clock = System::currentTimeMillis; }
 
     private static final class CacheEntry {
         final byte[] data;
@@ -44,7 +57,7 @@ public final class FragmentReadCache {
         CacheEntry existing = map.remove(path);
         if (existing != null) totalBytes -= existing.data.length;
 
-        long expireAt = System.currentTimeMillis() + ttlMs;
+        long expireAt = clock.getAsLong() + ttlMs;
         map.put(path, new CacheEntry(data, expireAt));
         totalBytes += data.length;
 
@@ -55,7 +68,7 @@ public final class FragmentReadCache {
     public synchronized byte[] get(String path) {
         CacheEntry entry = map.get(path);
         if (entry == null) { misses++; return null; }
-        if (System.currentTimeMillis() > entry.expireAt) {
+        if (clock.getAsLong() > entry.expireAt) {
             map.remove(path);
             totalBytes -= entry.data.length;
             evictions++;
