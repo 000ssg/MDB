@@ -47,11 +47,52 @@ jacocoCoverageGate` (fresh run, 2026-12-31).
 | contract-only | mdb-distributed/api, sql/api, mdb-stat/api | main code (interfaces/contracts) with zero in-module test classes → no exec file, no report; gate logs `SKIPPED — no in-module tests (contract-only module)` — a missing report WITH test results still hard-fails (exec wiring broken) |
 | out of scope | mdb-demos | demo apps; excluded from instrumentation |
 
+## Re-measurement (mdb-core climb, 2027-01-01)
+
+mdb-core was the flagged "biggest gap — test work target" (29.01 %). 45
+in-module tests added (27 → 72): `TypeValidatorTest` (13; fixed/variable
+row validation against `ColumnDescriptor` constraints — null flags, min/max,
+maxLength/pattern, maxBytes, fail-fast vs collect-all, the REFERENCE
+integrity check incl. the dangling-reference arm, and the truncated-layout
+defensive arms), `ColumnValueCodecRankTest` (11; rank computation with
+nulls-last + sign-biased unsigned order, rank-prefix round-trips,
+fixed/variable fragment re-encoding, `searchFixedIndexed` over all six
+`FragmentSearchOp`s, `fixedValueSize` per type), `JsonTableDescriptorStoreTest`
+(5; full-attribute JSON round-trip incl. REFERENCE/BYTE_ARRAY columns,
+_live fallback, overwrite, corrupt-file), `ColumnDataManagerTest` (6;
+fragment splitting/reassembly, missing-fragment skip, delete),
+`DbScannerTest` (3), `SnapshotRegistryTest` (3), plus four new cases in
+`DatabaseImplTest`/`FragmentRegistryTest` (dropSnapshot/dropDatabase with
+data, the live `fragmentCount` accessor, `unregisterAll`).
+Measured 29.01 % → 98.7 %; floor ratcheted 25 → 90 (next lower 5 % step).
+Aggregate 52.7 % → 58.6 %; aggregate floor ratcheted 50 → 55.
+
+The 7 remaining missed lines are defensive / dead arms: `TypeValidator`
+(4 — the `validateReferences` catch arm, the `fixedValueSize` `default`
+arm — only DECIMAL reaches it through the fixed path, and DECIMAL is
+variable-size in practice — and a branch probe in the variable error
+loop), `ColumnValueCodec` (1 — the `matchOp` `default`, unreachable: all
+six `FragmentSearchOp` values have cases; note the negative-entry-length
+guard in `addRankPrefixesVariable`'s value collection has no matching
+guard in its output loop, so that arm is unreachable without an
+`ArrayIndexOutOfBoundsException` — latent, not fixed in test work),
+`JsonTableDescriptorStore` (2 — the `save` IOException arm, not
+triggerable without forcing an I/O fault).
+
+Latent gate defect found and fixed during the climb: the gate's failure
+message used `String.format("%0f", ...)` in both failure branches —
+`%0f` is an invalid format (width flag without width) and throws
+`MissingFormatWidthException` exactly when the gate needs to report a
+below-floor module, masking the real failure. Fixed to `%.0f` in
+`build.gradle.kts` `jacocoCoverageGate`.
+
 ## Floor history
 
 | date | module | old → new | reason |
 |------|--------|-----------|--------|
 | 2026-12-31 | (all) | — → baseline | initial baseline; 80 % default, below-80 % modules ratcheted to next lower 5 % step; aggregate 50 % over the 11 in-scope modules |
+| 2027-01-01 | mdb-core | 25 → 90 | test work: 29.01 % → 98.7 % (45 in-module tests; see re-measurement section) |
+| 2027-01-01 | (aggregate) | 50 → 55 | mdb-core climb lifted the aggregate to 58.6 % |
 
 ## Pin tests
 

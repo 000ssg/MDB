@@ -594,3 +594,27 @@ push is owner-authorized only.
   (skips = the same gated set — dual-reactor parity).
 - ci.yml parses as valid YAML; jobs: build, test, test-macos,
   test-windows, coverage-gate.
+
+## Commit: coverage climb — mdb-core 29.01 % → 98.7 % (2027-01-01)
+
+### Changes
+- The flagged "biggest gap — test work target" module climbed: 45 in-module
+  tests in mdb-core (TypeValidator row validation, ColumnValueCodec rank
+  prefixes + indexed search, JsonTableDescriptorStore JSON round-trip,
+  ColumnDataManager fragment I/O, DbScanner, SnapshotRegistry, plus
+  DatabaseImpl drop paths and FragmentRegistry.unregisterAll). Floor 25 % →
+  90 % and aggregate floor 50 % → 55 % in root `build.gradle.kts`
+  (aggregate 52.7 % → 58.6 %). Test count 417 → 462.
+- Fixed a latent defect in the coverage gate found during the climb: the
+  failure message used `String.format("%0f", ...)` in both failure branches —
+  an invalid format that throws MissingFormatWidthException exactly when the
+  gate must report a below-floor module, masking the real failure. Now `%.0f`.
+- Verification: full gate PASS (mdb-core 98.7 / floor 90, AGGREGATE 58.6 % /
+  floor 55 % over 11 in-scope modules); `mvn clean test` = 462 / 0 / 0;
+  `./gradlew clean test` = 462 / 0 / 0 (dual-reactor parity).
+
+### REFERENCES
+- mdb-core/doc/REQUIREMENTS.md — the 45 tests, the floor ratchet, the
+  unreachable-arm breakdown, the latent addRankPrefixesVariable finding
+- doc/plans/coverage/WIP_COVERAGE.md — re-measurement section + floor
+  history rows

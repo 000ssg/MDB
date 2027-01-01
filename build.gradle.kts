@@ -260,7 +260,7 @@ tasks.register("resolveTestRuntime") {
 val coverageFloors: Map<String, Double> = mapOf(
     "mdb-api" to 0.50,                        // baseline 50.00 %
     "mdb-compression" to 0.75,                // baseline 77.36 %
-    "mdb-core" to 0.25,                        // baseline 29.01 % — biggest gap
+    "mdb-core" to 0.90,                        // 29.01 % → 96.9 % (validator / schema store / rank-prefix suite)
     "mdb-distributed/core" to 0.20,           // baseline 22.51 % (server tests are tag-gated)
     "mdb-server-java" to 0.55,                // baseline 56.78 %
     "mdb-shmem" to 0.70,                       // baseline 70.18 %
@@ -270,8 +270,9 @@ val coverageFloors: Map<String, Double> = mapOf(
     "sql/server" to 0.05                       // baseline 8.11 %
 )
 // Aggregate floor ratcheted at the baseline (52.64 % over the 11 in-scope
-// modules); raise toward 0.80 as module floors climb (D-7 analogue).
-val coverageAggregateFloor = 0.50
+// modules); raised to 0.55 once the mdb-core climb lifted the aggregate to
+// 58.5 %; raise toward 0.80 as module floors climb (D-7 analogue).
+val coverageAggregateFloor = 0.55
 val coverageFloorOverride = findProperty("coverageFloorOverride")?.toString()?.toDoubleOrNull()
 
 tasks.register("jacocoCoverageGate") {
@@ -331,7 +332,7 @@ tasks.register("jacocoCoverageGate") {
             totalC += covered
             analyzed++
             val ok = rate + 1e-9 >= floor
-            if (!ok) failures.add("${p.path} (${String.format("%.1f", rate * 100)} % < floor ${String.format("%0f", floor * 100)} %)")
+            if (!ok) failures.add("${p.path} (${String.format("%.1f", rate * 100)} % < floor ${String.format("%.0f", floor * 100)} %)")
             logger.lifecycle("${p.path.padEnd(40)}  ${String.format("%6.1f", rate * 100)} %   floor ${String.format("%3.0f", floor * 100)} %   ${if (ok) "ok" else "BELOW"}")
         }
         val inScope = subprojects.filter { p ->
@@ -346,7 +347,7 @@ tasks.register("jacocoCoverageGate") {
             throw GradleException("coverage-gate: exec data missing for ${missing.size} module(s): " + missing.joinToString(", "))
         }
         if (failures.isNotEmpty() || aggRate + 1e-9 < aggFloor) {
-            throw GradleException("coverage gate failed: " + failures.joinToString("; ") + if (aggRate + 1e-9 < aggFloor) " aggregate ${String.format("%.1f", aggRate * 100)} % < ${String.format("%0f", aggFloor * 100)} %" else "")
+            throw GradleException("coverage gate failed: " + failures.joinToString("; ") + if (aggRate + 1e-9 < aggFloor) " aggregate ${String.format("%.1f", aggRate * 100)} % < ${String.format("%.0f", aggFloor * 100)} %" else "")
         }
         logger.lifecycle("coverage-gate: PASS")
     }
