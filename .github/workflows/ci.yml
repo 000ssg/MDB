@@ -37,7 +37,7 @@
 #   by default; runs automatically on push to master/productize)
 #   Set `run-macos` label on PR to enable the macOS test run (disabled by
 #   default; ubuntu is the always-on platform)
-#   Set `run-windows` label on PR to enable the slow Windows build
+#   Set `run-windows` label on PR to enable the Windows test run
 #   (disabled by default)
 
 name: CI
@@ -93,9 +93,33 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper
-          key: mdb-gradle-warm-v1-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            mdb-gradle-warm-v1-
+            mdb-gradle-warm-v2-
+          # CROSS-OS — why this flag and the v2 key prefix:
+          # actions/cache matches entries by a `version` that hashes the
+          # archive tool (which differs per runner OS) + the cached
+          # paths. With the default (enableCrossOsArchive: false) an
+          # entry whose version differs from the runner's is "identified
+          # as a unique cache" and never restored — a windows-latest
+          # runner can never see the cache this ubuntu job saves (macos
+          # can: POSIX runners share the archive tool). Run
+          # 143474622633 measured the consequence: windows 2m34s, 64/64
+          # tasks executed (re-download + full recompile) vs 37s on
+          # ubuntu, 32+32 from cache. No tests were skipped — the same
+          # 14 :test tasks ran live on every platform, the suite simply
+          # ran cold. The PEX run 143392711372 shows the identical miss
+          # (windows 98/98 re-executed).
+          # `enableCrossOsArchive: true` lifts the version restriction
+          # for hosted runners, which carry the tools cross-OS archives
+          # need (Windows ships tar; zstd is preinstalled).
+          # Key prefix v1 → v2: the v1 pool is MIXED-FORMAT — that
+          # run's windows job saved a windows-native entry for the same
+          # key alongside this job's POSIX one — and a failed restore
+          # hard-fails the action (no no-cache fallback), so the pool
+          # starts fresh under cross-OS semantics. One-time cost: the
+          # next run's cold build.
+          enableCrossOsArchive: true
 
       - name: Compile all modules + resolve test-runtime deps (retry on Maven Central 429)
         # The ONLY job expected to download dependencies. `classes
@@ -190,9 +214,13 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper
-          key: mdb-gradle-warm-v1-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            mdb-gradle-warm-v1-
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
 
       - name: Run unit tests
         # No `clean`, no `--rerun-tasks`: Test tasks are never restored
@@ -235,9 +263,13 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper
-          key: mdb-gradle-warm-v1-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            mdb-gradle-warm-v1-
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
 
       - name: Run unit tests
         run: ./gradlew test --parallel --no-daemon
@@ -253,7 +285,9 @@ jobs:
 
   # ──────────────────────────────────────────────
   # 1b. Windows test run — ON-DEMAND (run-windows label, disabled by
-  #     default — 2× slower).
+  #     default). Restores the ubuntu-primed warm cache cross-OS
+  #     (enableCrossOsArchive, v2 pool — see the `build` job), so it
+  #     compiles FROM-CACHE like the other platforms.
   # ──────────────────────────────────────────────
   test-windows:
     name: "Test (windows-latest, Java 25)"
@@ -278,9 +312,13 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper
-          key: mdb-gradle-warm-v1-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            mdb-gradle-warm-v1-
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
 
       - name: Run unit tests
         run: .\gradlew.bat test --parallel --no-daemon
@@ -331,9 +369,13 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/caches/build-cache-1
             ~/.gradle/wrapper
-          key: mdb-gradle-warm-v1-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: mdb-gradle-warm-v2-${{ hashFiles('**/*.gradle.kts', '*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            mdb-gradle-warm-v1-
+            mdb-gradle-warm-v2-
+          # Cross-OS restore: the windows job must restore the cache the
+          # ubuntu `build` job saves (the action default isolates
+          # Windows — see the `build` job for the full forensics).
+          enableCrossOsArchive: true
 
       - name: Run tests with JaCoCo and enforce the coverage gate
         run: ./gradlew test -PenableCoverage=true jacocoTestReport jacocoCoverageGate --no-daemon

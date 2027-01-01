@@ -618,3 +618,53 @@ push is owner-authorized only.
   unreachable-arm breakdown, the latent addRankPrefixesVariable finding
 - doc/plans/coverage/WIP_COVERAGE.md — re-measurement section + floor
   history rows
+
+## Commit: CI — cross-OS warm-cache restore for the Windows job (2027-01-01)
+
+### Problem
+Run 143474622633 (ref `15ddc96`, merge of `e71cd28` into `67dab1a`) was
+fully green — the only anomaly: the Windows test job took 2m34s vs 37s
+(ubuntu) / 40s (macos) for the same `gradlew test`, running 64/64 tasks
+executed vs 32+32 from cache on the POSIX jobs.
+
+### Root cause
+`actions/cache` matches entries by a `version` that hashes the archive
+tool (which differs per runner OS) + the cached paths; with the default
+`enableCrossOsArchive: false`, an entry whose version differs from the
+runner's is "identified as a unique cache" and never restored. The warm
+cache is primed by the ubuntu `build` job, so every windows-latest run
+missed it — the run logged `Cache not found for input keys:
+mdb-gradle-warm-v1-09c70553…` at 21:44:35, 11 s after macos RESTORED
+that exact entry and 21 s after the build job SAVED it (POSIX runners
+share the archive tool, so they match each other). Windows then
+re-downloaded all dependencies and recompiled all modules. No tests
+were skipped: the same 14 `:test` tasks ran live on every platform
+(Test tasks are never build-cached) — the suite simply ran cold.
+Cross-confirmed in the PEX run 143392711372 (windows 98/98
+re-executed, the identical miss).
+
+### Fix
+- `enableCrossOsArchive: true` on all five warm-cache steps (build +
+  the four consuming jobs) — hosted runners carry the tools cross-OS
+  archives need (Windows ships tar; zstd is preinstalled).
+- Key prefix `mdb-gradle-warm-v1-` → `v2-`: the v1 pool is
+  MIXED-FORMAT — that run's windows job SAVED a windows-native entry
+  for the same key alongside the build job's POSIX one — and a failed
+  restore hard-fails the action (there is no no-cache fallback), so
+  the pool starts fresh under cross-OS semantics. One-time cost: the
+  next run's cold build.
+- ci.yml comments: the "slow Windows build" phrasing is dropped — with
+  cross-OS restore the windows job compiles FROM-CACHE like the other
+  platforms.
+
+### Run 143474622633 otherwise verified as expected
+- All 5 jobs green, zero errors; the same 14 `:test` tasks on all
+  platforms; coverage gate PASS at the then-current floors (mdb-core
+  29.0 % / 25 %, AGGREGATE 52.7 % / 50 %, 11 in-scope modules, 6
+  skipped with logged reasons) — matching the local state at `e71cd28`
+  (the pushed tip, i.e. `572b038^`). The mdb-core 98.7 % state
+  (floors 90/55) lands with local `572b038` and is enforced on the
+  next run after the push.
+- PEX and RWAMP carry the same latent issue in their warm-cache steps
+  (both showed the identical Windows miss); out of scope for this
+  commit.
