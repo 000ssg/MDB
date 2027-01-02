@@ -25,3 +25,6 @@ buildSrc/build/
 
 # Maven surefire reports
 .surefire-*
+
+# macOS
+.DS_Store
