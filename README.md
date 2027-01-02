@@ -6,7 +6,7 @@
 [![C++](https://img.shields.io/badge/C++-20-purple.svg)]()
 [![CMake](https://img.shields.io/badge/CMake-3.20+-lightgrey.svg)]()
 [![Tests](https://img.shields.io/badge/Java_tests-462-brightgreen.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.2.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.3.0-SNAPSHOT-blue.svg)]()
 [![C++ Tests](https://img.shields.io/badge/C++_tests-58-brightgreen.svg)]()
 
 Column-store database engine where Java owns the logical database structure and C++ handles
